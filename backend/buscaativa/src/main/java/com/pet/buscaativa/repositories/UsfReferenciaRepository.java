@@ -12,4 +12,6 @@ public interface UsfReferenciaRepository extends JpaRepository<UsfReferencia, Lo
 
     List<UsfReferencia> findAllByOrderByNomeUsfAsc();
 
+    List<UsfReferencia> findAllByOrderByIdAsc();
+
 }

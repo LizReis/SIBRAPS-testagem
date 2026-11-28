@@ -1,7 +1,7 @@
 name: SIBRAPS - Diagnostico cadastro unico e perfil profissional
 on:
   push:
-    branches: [correcao-cadastro-unico-isolamento]
+    branches: [correcao-cadastro-unico-isolamento, correcao-pos-merge-validacao-manual]
     paths:
       - 'backend/buscaativa/**'
       - 'frontend/sentinela-pet/**'
@@ -73,6 +73,7 @@ jobs:
         run: |
           node --check scripts/etapa8-9-browser.mjs
           node --check scripts/etapa8-10-integracao.mjs
+          node --check scripts/validacao-manual-operacional.mjs
       - run: npm ci --strict-peer-deps
       - run: npm ls --all > /dev/null
       - name: Compilacao de producao
@@ -123,6 +124,39 @@ jobs:
           done
           test "$ready" = 1
           node scripts/etapa8-10-integracao.mjs dist/sentinela-pet/browser integracao-evidence
+      - name: Jornada no contrato operacional com build padrao
+        env:
+          PLAYWRIGHT_PREFIX: ${{ runner.temp }}/sibraps-browser
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p validacao-manual-evidence
+          export JWT_SECRET_BASE64="$(openssl rand -base64 32)"
+          export SIBRAPS_DEV_FIXTURE_PASSWORD="$(openssl rand -hex 24)"
+          echo "::add-mask::$JWT_SECRET_BASE64"
+          echo "::add-mask::$SIBRAPS_DEV_FIXTURE_PASSWORD"
+          (
+            cd ../../backend/buscaativa
+            exec java -cp "target/test-classes:target/classes:$(cat target/ensaio-classpath.txt)" com.pet.buscaativa.ValidacaoManualOperacional --ci
+          ) > validacao-manual-evidence/backend.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true' EXIT
+          ready=0
+          for i in $(seq 1 150); do
+            kill -0 "$pid" || { echo "Servidor operacional encerrou antes da jornada"; exit 1; }
+            if curl -fsS --max-time 3 -o /dev/null -H 'Content-Type: application/json' --data "{\"email\":\"administrador.a@test.local\",\"senha\":\"$SIBRAPS_DEV_FIXTURE_PASSWORD\"}" http://127.0.0.1:8080/api/auth/login 2>/dev/null; then ready=1; break; fi
+            sleep 1
+          done
+          test "$ready" = 1
+          node scripts/validacao-manual-operacional.mjs "$RUNNER_TEMP/sibraps-prod" validacao-manual-evidence
+      - name: Evidencias do contrato operacional
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: validacao-manual-operacional
+          path: frontend/sentinela-pet/validacao-manual-evidence/
+          retention-days: 7
+          if-no-files-found: warn
       - name: Evidencias da integracao real
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f

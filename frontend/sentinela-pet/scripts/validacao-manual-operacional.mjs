@@ -1,0 +1,195 @@
+import assert from 'node:assert/strict';
+import { createServer, request } from 'node:http';
+import { readFile, mkdir, writeFile } from 'node:fs/promises';
+import { resolve, extname, sep } from 'node:path';
+import { createRequire } from 'node:module';
+import { once } from 'node:events';
+
+const build = resolve(process.argv[2]);
+const output = resolve(process.argv[3]);
+const senha = process.env.SIBRAPS_DEV_FIXTURE_PASSWORD;
+assert(senha?.length >= 16, 'A jornada exige uma senha sintética efêmera.');
+const { chromium } = createRequire(resolve(process.env.PLAYWRIGHT_PREFIX, 'package.json'))('playwright');
+const mime = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml',
+  '.png': 'image/png', '.woff2': 'font/woff2', '.woff': 'font/woff', '.ico': 'image/x-icon' };
+const proxy = createServer(async (req, res) => {
+  const url = new URL(req.url, 'http://127.0.0.1');
+  if (url.pathname.startsWith('/api/')) {
+    const upstream = request({ hostname: '127.0.0.1', port: 8080, path: url.pathname + url.search,
+      method: req.method, headers: req.headers }, response => {
+      res.writeHead(response.statusCode, response.headers);
+      response.pipe(res);
+    });
+    upstream.on('error', () => { if (!res.headersSent) res.writeHead(502); res.end(); });
+    req.pipe(upstream);
+    return;
+  }
+  const arquivo = resolve(build, '.' + url.pathname);
+  if (!arquivo.startsWith(build + sep) && arquivo !== build) { res.writeHead(403).end(); return; }
+  try {
+    const destino = extname(arquivo) ? arquivo : resolve(build, 'index.html');
+    const conteudo = await readFile(destino);
+    res.writeHead(200, { 'Content-Type': mime[extname(destino)] ?? 'application/octet-stream' });
+    res.end(conteudo);
+  } catch { res.writeHead(404).end(); }
+});
+proxy.listen(0, '127.0.0.1');
+await once(proxy, 'listening');
+const base = 'http://127.0.0.1:' + proxy.address().port;
+const browser = await chromium.launch({ executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE });
+const nome = 'Pessoa Sintética Validação';
+const cpf = '52998224725';
+const fases = [];
+
+async function fase(nomeFase, fn) {
+  await fn();
+  fases.push(nomeFase);
+  console.log('PASS ' + nomeFase);
+}
+
+async function resposta(page, metodo, rota, status, filtro = () => true) {
+  const r = await page.waitForResponse(response => {
+    const url = new URL(response.url());
+    return url.pathname === rota && response.request().method() === metodo && filtro(url);
+  });
+  assert.equal(r.status(), status, metodo + ' ' + rota);
+  return r;
+}
+
+async function login(perfil, grupo) {
+  const context = await browser.newContext({ locale: 'pt-BR', timezoneId: 'America/Bahia' });
+  await context.route('**/*', route => new URL(route.request().url()).origin === base ? route.continue() : route.abort());
+  const page = await context.newPage();
+  page.setDefaultTimeout(15000);
+  await page.clock.install({ time: new Date('2026-11-24T11:00:00Z') });
+  await page.goto(base + '/login');
+  const icone = page.locator('.logo-icon use[href="icons/sibraps.svg#diversity_1"]');
+  await icone.waitFor();
+  await page.waitForFunction(() => document.querySelector('.logo-icon use')?.getBBox().width > 0);
+  await page.locator('#email').fill(perfil.toLowerCase() + '.' + grupo + '@test.local');
+  await page.locator('#password').fill(senha);
+  const [sessao] = await Promise.all([resposta(page, 'POST', '/api/auth/login', 200),
+    page.locator('button[type=submit]').click()]);
+  await page.waitForURL('**/inicio');
+  await page.waitForFunction(() => document.querySelector('.sidebar .logo-icon use')?.getBBox().width > 0);
+  const token = (await sessao.json()).token;
+  const consulta = async (rota, status = 200, data) => {
+    const r = await page.request.fetch(base + rota, { method: data ? 'POST' : 'GET', data,
+      headers: { Authorization: 'Bearer ' + token } });
+    assert.equal(r.status(), status, rota);
+    return r.json();
+  };
+  const me = await consulta('/api/usuarios/me');
+  assert.equal(me.tipoUsuario, perfil);
+  return { page, consulta, me };
+}
+
+try {
+  await mkdir(output, { recursive: true });
+  let profissional, recepcao, admin, cadastro;
+  await fase('login dos três perfis e símbolo oficial renderizado', async () => {
+    profissional = await login('PROFISSIONAL', 'a');
+    recepcao = await login('RECEPCAO', 'b');
+    admin = await login('ADMINISTRADOR', 'a');
+    assert.notEqual(profissional.me.usfAtuacao.id, recepcao.me.usfAtuacao.id);
+  });
+  const { page } = profissional;
+  await fase('USFs na API e no formulário', async () => {
+    const unidades = await profissional.consulta('/api/unidades-saude');
+    assert.deepEqual(unidades.map(u => u.cnes), ['9000001', '9000002']);
+    await page.goto(base + '/pacientes/novo');
+    await page.locator('#usfReferencia option').filter({ hasText: 'USF sintética A' }).waitFor({ state: 'attached' });
+  });
+  await fase('pesquisa exata ausente e cadastro imediato com primeiro vínculo', async () => {
+    await profissional.consulta('/api/pacientes', 404, {
+      nome, nomeMae: 'Responsável Sintética', dataNascimento: '1984-12-05',
+      cpf, cns: '700000000000005', telefone: '81999990001', sexo: 'FEMININO', racacor: 'PARDA',
+      usfReferencia: { id: profissional.me.usfAtuacao.id }, capsReferencia: 'CAPS_AD',
+      tipoAcompanhamento: 'AMBOS', situacaoRua: true, profissionalReferenciaId: '00000000-0000-4000-8000-000000000001',
+    });
+    await page.locator('#cpf-existente').fill(cpf);
+    const [ausente] = await Promise.all([resposta(page, 'POST', '/api/pacientes/cadastro-unico/conferencia', 404),
+      page.getByRole('button', { name: 'Conferir cadastro existente' }).click()]);
+    assert.equal((await ausente.json()).code, 'PATIENT_NOT_FOUND');
+    await page.waitForFunction(() => document.activeElement?.id === 'nome');
+    assert.equal((await page.locator('#cpf').inputValue()).replace(/\D/g, ''), cpf);
+    for (const [id, valor] of Object.entries({ nome, nomeMae: 'Responsável Sintética', dataNascimento: '1984-12-05',
+      cns: '700000000000005', telefone: '81999990001' })) await page.locator('#' + id).fill(valor);
+    for (const [id, valor] of Object.entries({ sexo: 'FEMININO', racacor: 'PARDA', capsReferencia: 'CAPS_AD', tipoAcompanhamento: 'AMBOS' }))
+      await page.locator('#' + id).selectOption(valor);
+    await page.locator('#situacaoRua').selectOption({ label: 'Sim' });
+    const usf = page.locator('#usfReferencia');
+    await page.waitForFunction(() => document.querySelector('#usfReferencia')?.selectedOptions[0]?.textContent?.trim() === 'USF sintética A');
+    assert(await usf.locator('option').filter({ hasText: 'USF sintética B' }).evaluate(opcao => opcao.disabled));
+    const [criado] = await Promise.all([resposta(page, 'POST', '/api/pacientes', 201),
+      page.locator('#form-novo-paciente button[type=submit]').click()]);
+    cadastro = await criado.json();
+    assert(cadastro.paciente && cadastro.vinculo);
+    await page.getByRole('heading', { name: nome, exact: true }).waitFor();
+  });
+  await fase('lista, painel, início e busca ativa com escopo local', async () => {
+    await page.goto(base + '/pacientes');
+    await page.getByText(nome, { exact: true }).waitFor();
+    const lista = await profissional.consulta('/api/pacientes/pesquisa?status=ATIVO');
+    assert.equal(lista.totalRegistros, 1);
+    assert.equal(lista.pacientes[0].vinculo, cadastro.vinculo);
+    assert.equal((await profissional.consulta('/api/painel/resumo')).totalPacientesAtivos, 1);
+    assert.equal((await profissional.consulta('/api/inicio/resumo')).totalPacientesAtivos, 1);
+    const busca = await profissional.consulta('/api/pacientes/busca-ativa?requisicao=' + crypto.randomUUID());
+    assert.equal(busca.alertas.length, 0);
+    assert.equal((await recepcao.consulta('/api/pacientes/pesquisa?q=' + cpf)).totalRegistros, 0);
+    await recepcao.consulta('/api/pacientes/' + cadastro.paciente + '/detalhe', 404);
+  });
+  await fase('seleção clínica local e agendamento individual', async () => {
+    const p = admin.page;
+    await p.goto(base + '/agenda/novo');
+    await p.locator('#busca').fill(cpf);
+    await p.getByRole('option').filter({ hasText: nome }).click();
+    await p.locator('#prof').selectOption(profissional.me.idPublico);
+    await p.locator('#data').fill('2026-11-25');
+    await p.locator('.turns button').filter({ hasText: /Manhã|Manha/i }).click();
+    await p.getByRole('button', { name: '09:00 disponível', exact: true }).click();
+    const [reserva] = await Promise.all([resposta(p, 'POST', '/api/agendamentos', 201),
+      p.getByRole('button', { name: 'Confirmar agendamento', exact: true }).click()]);
+    assert.equal((await reserva.json()).situacaoReserva, 'AGENDADA');
+  });
+  await fase('confirmação explícita na outra unidade e seleção em grupo', async () => {
+    const p = recepcao.page;
+    await p.goto(base + '/pacientes/novo');
+    await p.locator('#cpf-existente').fill(cpf);
+    await p.getByRole('button', { name: 'Conferir cadastro existente' }).click();
+    await p.getByRole('heading', { name: 'Confira com o paciente antes de continuar' }).waitFor();
+    const confirmar = p.getByRole('button', { name: 'Confirmar e vincular à minha unidade' });
+    assert(await confirmar.isDisabled());
+    await p.locator('app-cadastro-existente input[type=checkbox]').check();
+    await p.locator('#modalidade-vinculo').selectOption('GRUPO_TERAPEUTICO');
+    await Promise.all([resposta(p, 'POST', '/api/pacientes/cadastro-unico/confirmar-vinculo', 204), confirmar.click()]);
+    await p.getByRole('button', { name: 'Voltar à lista de pacientes' }).click();
+    await p.getByText(nome, { exact: true }).waitFor();
+    const detalhe = await recepcao.consulta('/api/pacientes/' + cadastro.paciente + '/detalhe');
+    assert.notEqual(detalhe.paciente.vinculo, cadastro.vinculo);
+    assert.equal(detalhe.paciente.indicadores.tipoAcompanhamento, 'GRUPO_TERAPEUTICO');
+    assert.deepEqual(await recepcao.consulta('/api/pacientes/' + cadastro.paciente + '/agendamentos'), []);
+    await p.goto(base + '/grupos-terapeuticos/novo');
+    await p.locator('#paciente').fill(cpf);
+    await p.locator('ul.results button').filter({ hasText: nome }).waitFor();
+  });
+  await fase('pendências abaixo de Relatórios somente para administradores', async () => {
+    const menu = admin.page.getByRole('navigation', { name: 'Menu principal' });
+    await menu.getByRole('link', { name: 'Pendências clínicas' }).waitFor();
+    assert.deepEqual((await menu.getByRole('link').allTextContents()).slice(-2).map(t => t.trim()),
+      ['Relatórios', 'Pendências clínicas']);
+    await Promise.all([resposta(admin.page, 'GET', '/api/relatorios/pendencias', 200),
+      menu.getByRole('link', { name: 'Pendências clínicas' }).click()]);
+    await admin.page.getByRole('heading', { name: 'Pendências clínicas' }).waitFor();
+    for (const pessoa of [profissional, recepcao]) {
+      assert.equal(await pessoa.page.getByRole('link', { name: 'Pendências clínicas' }).count(), 0);
+      await pessoa.consulta('/api/relatorios/pendencias', 403);
+    }
+  });
+  await admin.page.screenshot({ path: resolve(output, 'pendencias-administrador.png') });
+} finally {
+  await writeFile(resolve(output, 'resultado.json'), JSON.stringify(fases, null, 2));
+  await browser.close();
+  await new Promise(r => proxy.close(r));
+}

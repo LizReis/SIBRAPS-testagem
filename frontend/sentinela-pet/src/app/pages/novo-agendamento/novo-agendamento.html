@@ -32,7 +32,8 @@
                   *ngIf="p.dataNascimento">{{formatarData(p.dataNascimento)}} ({{idade(p.dataNascimento)}} anos) •
                   {{labelEnum(p.tipoAcompanhamento)}}</small></span><b>Selecionar</b></button></div>
           <p class="state" aria-live="polite" *ngIf="buscandoPaciente">Buscando pacientes...</p>
-          <p class="state" aria-live="polite" *ngIf="pesquisaRealizada&&!buscandoPaciente&&!resultadosPacientes.length">
+          <p class="state error-text" role="alert" *ngIf="erroPesquisaPaciente">{{ erroPesquisaPaciente }}</p>
+          <p class="state" aria-live="polite" *ngIf="pesquisaRealizada&&!buscandoPaciente&&!erroPesquisaPaciente&&!resultadosPacientes.length">
             Nenhum paciente encontrado.</p>
         </ng-container>
         <ng-template #selected>

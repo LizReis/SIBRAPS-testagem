@@ -353,7 +353,12 @@ export class AgendarGrupoTerapeutico implements OnInit, OnDestroy {
             ? this.pacientes.buscarPorCpf(digitos).pipe(map((p) => [p]))
             : this.pacientes.buscarPorCns(digitos).pipe(map((p) => [p]));
           return req.pipe(
-            catchError(() => of<PacienteSelecao[]>([])),
+            catchError((erro: HttpErrorResponse) => {
+              if (erro.status !== 404) {
+                this.mensagemPesquisa = interpretarErroHttp(erro, { padrao: 'Não foi possível consultar os pacientes da unidade.' }).mensagem;
+              }
+              return of<PacienteSelecao[]>([]);
+            }),
             finalize(() => {
               this.buscando = false;
               this.pesquisaRealizada = true;

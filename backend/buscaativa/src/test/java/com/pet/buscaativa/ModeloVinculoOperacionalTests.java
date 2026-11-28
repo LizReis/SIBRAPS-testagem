@@ -126,7 +126,7 @@ class ModeloVinculoOperacionalTests {
             assertThat(marcoSemV18.statusCode()).isEqualTo(409);
             assertThat(json(anterior, marcoSemV18).path("message").asString()).contains("V18");
         }
-        migrarDaV17AteV32(banco);
+        LegacyMigrationFixture.migrarDaV17AteV32(banco);
         try (var primeira = iniciar(banco); var segunda = iniciar(banco)) {
             for (String bean : List.of("pacienteController", "agendamentoController", "grupoTerapeuticoController",
                     "agendaMigratedIndicatorsInitializer", "monitoramentoBuscaAtiva", "alertaPacientesVermelhosScheduler",
@@ -201,24 +201,6 @@ class ModeloVinculoOperacionalTests {
             assertThat(sql.queryForObject("select status_paciente from tb_paciente where id_publico=?", Integer.class, UUID.fromString(pessoa)))
                     .isNull();
         }
-    }
-
-    private static void migrarDaV17AteV32(javax.sql.DataSource banco) throws Exception {
-        AgendaMigrationTool.migrarTransicao(banco);
-        AgendaMigrationTool.migrarCoberturaHistorica(banco);
-        AgendaMigrationTool.migrarMarcoHistorico(banco);
-        AgendaMigrationTool.migrarEvidenciaClinica(banco);
-        AgendaMigrationTool.migrarFechamentoAutomatico(banco);
-        AgendaMigrationTool.migrarResolucaoFrequencia(banco);
-        AgendaMigrationTool.migrarReversaoResolucao(banco);
-        AgendaMigrationTool.migrarAplicacaoPendencia(banco);
-        AgendaMigrationTool.migrarEvidenciaResolucao(banco);
-        AgendaMigrationTool.migrarProvaOrigem(banco);
-        AgendaMigrationTool.migrarAplicacaoOrigem(banco);
-        AgendaMigrationTool.migrarReversaoOrigem(banco);
-        AgendaMigrationTool.migrarReaberturaOrigem(banco);
-        AgendaMigrationTool.migrarEvidenciaOrigem(banco);
-        AgendaMigrationTool.migrarDesignacaoSessao(banco);
     }
 
     private void validarCadastroConcorrenteEntreUnidades(ConfigurableApplicationContext a,
@@ -441,7 +423,7 @@ class ModeloVinculoOperacionalTests {
         var banco = LegacyMigrationFixture.legacy(temp.resolve("historico-automatico-integrado"));
         AgendaMigrationTool.migrar(banco);
         AgendaMigrationTool.migrarIdentidade(banco);
-        migrarDaV17AteV32(banco);
+        LegacyMigrationFixture.migrarDaV17AteV32(banco);
         var sql = new JdbcTemplate(banco);
         long usfA = usf(sql,"Automático A");
         long usfB = usf(sql,"Automático B");

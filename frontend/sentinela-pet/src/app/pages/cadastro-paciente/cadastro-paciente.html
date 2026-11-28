@@ -30,17 +30,18 @@
 
 
   <app-cadastro-existente *ngIf="!modoEdicao"
+    (cadastroNaoLocalizado)="iniciarNovoCadastro($event)"
     (vinculoConfirmado)="onVinculoExistenteConfirmado()"></app-cadastro-existente>
   <button type="button" *ngIf="vinculoExistenteConfirmado && !modoEdicao" (click)="cancelar()">Voltar à lista de pacientes</button>
 
-  <form *ngIf="!vinculoExistenteConfirmado || modoEdicao"
+  <form id="form-novo-paciente" *ngIf="!vinculoExistenteConfirmado || modoEdicao"
     [formGroup]="pacienteForm" (ngSubmit)="salvarPaciente()" autocomplete="on">
     <div class="form-main">
       <section class="form-section" aria-labelledby="titulo-identificacao">
         <h2 id="titulo-identificacao"><span class="step-number">1</span>Identificação</h2>
         <div class="form-grid">
           <label for="nome">Nome completo *
-            <input id="nome" name="patient-name" type="text" autocomplete="name"
+            <input #nomePacienteNovo id="nome" name="patient-name" type="text" autocomplete="name"
               formControlName="nome" placeholder="Digite o nome do paciente">
             <small *ngIf="campoInvalido('nome') || errosPorCampo['nome']">
               {{ mensagemErro('nome', 'Nome é obrigatório.') }}
@@ -130,19 +131,30 @@
             <select id="usfReferencia" name="patient-health-unit" autocomplete="off"
               formControlName="usfReferencia">
               <option [ngValue]="null" disabled>Selecione a unidade</option>
-              <option *ngFor="let unidade of unidadesSaude" [ngValue]="unidade">{{ unidade.nomeUsf }}</option>
+              <option *ngFor="let unidade of unidadesSaude" [ngValue]="unidade"
+                [disabled]="usfDoPrimeiroCadastro !== null && unidade.id !== usfDoPrimeiroCadastro">{{ unidade.nomeUsf }}</option>
             </select>
+            <small class="info-message" *ngIf="usfDoPrimeiroCadastro !== null && !carregandoUnidades">
+              No primeiro cadastro, selecione a USF da sua unidade de atuação.
+            </small>
             <small class="info-message" *ngIf="carregandoUnidades">Carregando unidades…</small>
-            <small *ngIf="erroUnidades">Não foi possível carregar as unidades.</small>
+            <small role="alert" *ngIf="erroUnidades">Não foi possível carregar as unidades.</small>
+            <small role="status" *ngIf="!erroUnidades && !carregandoUnidades && !unidadesSaude.length">
+              Nenhuma USF disponível para seleção.
+            </small>
             <small *ngIf="campoInvalido('usfReferencia') || errosPorCampo['usfReferencia']">
               {{ mensagemErro('usfReferencia', 'Unidade de saúde é obrigatória.') }}
             </small>
           </label>
 
+          <button type="button" *ngIf="!carregandoUnidades && (erroUnidades || !unidadesSaude.length)"
+            (click)="carregarUnidadesSaude()">Consultar USFs novamente</button>
+
           <label for="capsReferencia">CAPS de referência *
             <select id="capsReferencia" name="patient-caps" autocomplete="off" formControlName="capsReferencia">
               <option value="" disabled>Selecione</option>
-              <option *ngFor="let caps of capsOptions" [value]="caps">{{ labelEnum(caps) }}</option>
+              <option *ngFor="let caps of capsOptions" [value]="caps"
+                [disabled]="capsDoPrimeiroCadastro !== null && caps !== capsDoPrimeiroCadastro">{{ labelEnum(caps) }}</option>
             </select>
             <small *ngIf="campoInvalido('capsReferencia') || errosPorCampo['capsReferencia']">
               {{ mensagemErro('capsReferencia', 'CAPS de referência é obrigatório.') }}

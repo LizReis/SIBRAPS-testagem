@@ -47,6 +47,7 @@ export class NovoAgendamento implements OnInit, OnDestroy {
   resultadosPacientes: PacienteSelecao[] = [];
   pacienteSelecionado: PacienteSelecao | null = null;
   buscandoPaciente = false;
+  erroPesquisaPaciente: string | null = null;
   pesquisaRealizada = false;
 
   profissionais: ProfissionalPayload[] = [];
@@ -137,6 +138,7 @@ export class NovoAgendamento implements OnInit, OnDestroy {
           const temLetras = /[A-Za-zÀ-ÿ]/.test(termo);
 
           this.pesquisaRealizada = false;
+          this.erroPesquisaPaciente = null;
 
           const nomeInvalido = temLetras && termo.length < 3;
           const documentoInvalido =
@@ -160,7 +162,12 @@ export class NovoAgendamento implements OnInit, OnDestroy {
                   .pipe(map((paciente) => [paciente]));
 
           return consulta.pipe(
-            catchError(() => of<PacienteSelecao[]>([])),
+            catchError((erro: HttpErrorResponse) => {
+              if (erro.status !== 404) {
+                this.erroPesquisaPaciente = interpretarErroHttp(erro, { padrao: 'Não foi possível consultar os pacientes da unidade.' }).mensagem;
+              }
+              return of<PacienteSelecao[]>([]);
+            }),
             finalize(() => {
               this.buscandoPaciente = false;
               this.pesquisaRealizada = true;

@@ -66,6 +66,8 @@ public class ResourceExceptionHandler extends ResponseEntityExceptionHandler {
             case UsernameNotFoundException ignored -> ApiErrorResponses.authenticationRequired(request);
             case AccountStatusException ignored -> ApiErrorResponses.authenticationRequired(request);
             case AccessDeniedException ignored -> ApiErrorResponses.accessDenied(request);
+            case CadastroNaoLocalizadoException ignored -> ApiErrorResponses.body(request, 404,
+                    "PATIENT_NOT_FOUND", "Cadastro não localizado.", "Cadastro não localizado.");
             case ResourceNotFoundException ignored -> notFound(request);
             case SimilarPatientException e -> ApiErrorResponses.body(request, 400, "PATIENT_SIMILARITY_CONFIRMATION",
                     "Erro de regra de negócio.", e.getMessage());

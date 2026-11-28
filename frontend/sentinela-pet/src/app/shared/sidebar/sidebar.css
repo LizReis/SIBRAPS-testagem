@@ -120,3 +120,14 @@
   background: rgba(255, 255, 255, 0.04);
   pointer-events: none;
 }
+
+.pendencias-icon {
+    position: relative;
+}
+
+.pendencias-icon i {
+    position: absolute;
+    font-size: .68em;
+    inset: 20% 0 0;
+    text-align: center;
+}
