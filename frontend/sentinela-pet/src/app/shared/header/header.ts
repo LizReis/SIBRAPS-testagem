@@ -1,4 +1,4 @@
-import { Component, EventEmitter, OnInit, Output, inject } from '@angular/core';
+import { Component, EventEmitter, Input, OnInit, Output, inject } from '@angular/core';
 import { take } from 'rxjs';
 import { InicioService } from '../../services/inicio-service';
 import { UsuarioLogadoDTO, UsuarioLogadoService } from '../../services/usuario-logado-service';
@@ -9,6 +9,7 @@ import { UsuarioLogadoDTO, UsuarioLogadoService } from '../../services/usuario-l
   templateUrl: './header.html',
   styleUrl: './header.css' })
 export class Header implements OnInit {
+  @Input() menuAberto = true;
   @Output() menuToggle = new EventEmitter<void>();
   private usuarioLogadoService = inject(UsuarioLogadoService);
 
@@ -18,7 +19,7 @@ export class Header implements OnInit {
   userRole = '';
 
   avatarColor = '#e8eef8';
-  totalNotificacoes = 0;
+  totalNotificacoes: number | null = null;
   private colors = ['#e8eef8', '#dbeafe', '#e0f2fe', '#eef2ff'];
 
   ngOnInit(): void {
@@ -31,7 +32,7 @@ export class Header implements OnInit {
       },
       error: () => { this.userInitials = this.getInitials('Usuário'); this.avatarColor = this.getColor('Usuário'); },
     });
-    this.inicioService.buscarResumo().pipe(take(1)).subscribe({ next: r => this.totalNotificacoes = r.totalNotificacoes ?? 0, error: () => this.totalNotificacoes = 0 });
+    this.inicioService.buscarResumo().pipe(take(1)).subscribe({ next: r => this.totalNotificacoes = r.totalNotificacoes, error: () => this.totalNotificacoes = null });
   }
 
   toggleMenu(): void { this.menuToggle.emit(); }

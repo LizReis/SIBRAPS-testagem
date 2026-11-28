@@ -1,11 +1,12 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, Router } from '@angular/router';
-import { of } from 'rxjs';
+import { of, Subject } from 'rxjs';
 import { Validators } from '@angular/forms';
 
 import { PacienteService } from '../../services/paciente/paciente-service';
-import { UnidadeSaudeService } from '../../services/unidade-saude-service';
-import { ProfissionalService } from '../../services/profissional/profissional-service';
+import { CadastroUnicoService } from '../../services/paciente/cadastro-unico-service';
+import { UnidadeSaude, UnidadeSaudeService } from '../../services/unidade-saude-service';
+import { ProfissionalService, UsuarioReferencia } from '../../services/profissional/profissional-service';
 import { CadastroPaciente } from './cadastro-paciente';
 
 describe('CadastroPaciente', () => {
@@ -24,6 +25,10 @@ describe('CadastroPaciente', () => {
     await TestBed.configureTestingModule({
       imports: [CadastroPaciente],
       providers: [
+        { provide: CadastroUnicoService, useValue: {
+          conferirDocumentos: vi.fn(() => of({ nome: 'Teste', nomeMae: 'Responsavel', dataNascimento: '2000-01-01' })),
+          confirmarVinculo: vi.fn(() => of(void 0)),
+        } },
         { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => null } } } },
         { provide: Router, useValue: { navigate } },
         { provide: UnidadeSaudeService, useValue: { listarUnidades: () => of([unidade]) } },
@@ -68,6 +73,31 @@ describe('CadastroPaciente', () => {
       },
     });
   }
+
+  it('exibe a conferencia somente em novo cadastro', async () => {
+    expect(fixture.nativeElement.querySelector('app-cadastro-existente')).not.toBeNull();
+
+    // O teste alterna manualmente o modo de tela apos a primeira renderizacao.
+    // No Angular zoneless, sinalizar o componente antes de aguardar a
+    // atualizacao evita NG0100 sem alterar a logica do cadastro.
+    component.modoEdicao = true;
+    fixture.changeDetectorRef.markForCheck();
+    await fixture.whenStable();
+
+    expect(fixture.nativeElement.querySelector('app-cadastro-existente')).toBeNull();
+    expect((fixture.nativeElement.querySelector('h1') as HTMLElement).textContent)
+      .toContain('Editar paciente');
+  });
+
+  it('vinculo existente confirmado bloqueia o POST legado mesmo se tentar salvar', () => {
+    preencherFormulario(false);
+    component.onVinculoExistenteConfirmado();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('form[formgroup]')).toBeNull();
+    component.salvarPaciente();
+    expect(cadastrarPaciente).not.toHaveBeenCalled();
+    expect(atualizarPaciente).not.toHaveBeenCalled();
+  });
 
   it('sincroniza os inputs explícitos com seus FormControls', () => {
     const nome = fixture.nativeElement.querySelector('#nome') as HTMLInputElement;
@@ -132,6 +162,40 @@ describe('CadastroPaciente', () => {
     ]);
   });
 
+  it('renderiza opções após respostas assíncronas sem forçar a detecção no teste', async () => {
+    const unidades = new Subject<UnidadeSaude[]>();
+    const referencias = new Subject<UsuarioReferencia[]>();
+    vi.spyOn(TestBed.inject(UnidadeSaudeService), 'listarUnidades').mockReturnValue(unidades.asObservable());
+    vi.spyOn(TestBed.inject(ProfissionalService), 'listarElegiveisParaReferencia').mockReturnValue(referencias.asObservable());
+    component.carregarUnidadesSaude();
+    component.carregarReferencias();
+    await fixture.whenStable();
+    expect(fixture.nativeElement.textContent).toContain('Carregando unidades');
+    expect(fixture.nativeElement.textContent).toContain('Carregando profissionais');
+    unidades.next([{ ...unidade, id: 2, nomeUsf: 'USF assíncrona' }]); unidades.complete();
+    referencias.next([{ idPublico: 'ref-2', nome: 'Referência assíncrona' }]); referencias.complete();
+    await fixture.whenStable();
+    expect(fixture.nativeElement.querySelector('#usfReferencia').textContent).toContain('USF assíncrona');
+    expect(fixture.nativeElement.querySelector('#profissionalReferenciaId').textContent).toContain('Referência assíncrona');
+    expect(fixture.nativeElement.textContent).not.toContain('Carregando unidades');
+    expect(fixture.nativeElement.textContent).not.toContain('Carregando profissionais');
+  });
+
+  it('renderiza falhas assíncronas de carregamento dos seletores', async () => {
+    const unidades = new Subject<UnidadeSaude[]>();
+    const referencias = new Subject<UsuarioReferencia[]>();
+    vi.spyOn(TestBed.inject(UnidadeSaudeService), 'listarUnidades').mockReturnValue(unidades.asObservable());
+    vi.spyOn(TestBed.inject(ProfissionalService), 'listarElegiveisParaReferencia').mockReturnValue(referencias.asObservable());
+    component.carregarUnidadesSaude(); component.carregarReferencias();
+    await fixture.whenStable();
+    unidades.error(new Error('falha sintética')); referencias.error(new Error('falha sintética'));
+    await fixture.whenStable();
+    expect(fixture.nativeElement.textContent).toContain('Não foi possível carregar as unidades.');
+    expect(fixture.nativeElement.textContent).toContain('Não foi possível carregar os profissionais de referência.');
+    expect(fixture.nativeElement.textContent).not.toContain('Carregando unidades');
+    expect(fixture.nativeElement.textContent).not.toContain('Carregando profissionais');
+  });
+
   it('remove e restaura os validadores obrigatórios de endereço', () => {
     component.pacienteForm.controls.situacaoRua.setValue(true);
     expect(component.pacienteForm.get('endereco.cep')?.hasError('required')).toBe(false);
@@ -148,5 +212,14 @@ describe('CadastroPaciente', () => {
 
     component.salvarPaciente();
     expect(cadastrarPaciente.mock.calls[0][0].endereco).toBeNull();
+  });
+
+  it('abre o detalhe autorizado com os identificadores do cadastro local retornado', () => {
+    cadastrarPaciente.mockReturnValueOnce(of({ paciente: 'identidade-sintetica', vinculo: 'vinculo-sintetico',
+      versaoCadastro: 2, versaoVinculo: 0 }));
+    preencherFormulario(false);
+    component.salvarPaciente();
+    expect(navigate).toHaveBeenCalledWith(['/pacientes/detalhes', 'identidade-sintetica'],
+      { queryParams: { vinculo: 'vinculo-sintetico' } });
   });
 });

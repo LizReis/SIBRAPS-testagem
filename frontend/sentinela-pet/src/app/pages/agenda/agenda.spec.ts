@@ -1,4 +1,5 @@
-import { of } from 'rxjs';
+import { HttpErrorResponse } from '@angular/common/http';
+import { of, Subject, throwError } from 'rxjs';
 import { Agenda } from './agenda';
 import { AgendamentoDTO } from '../../services/agendamento-service';
 
@@ -13,15 +14,19 @@ const base: AgendamentoDTO = {
   turnoAgendamento: 'TARDE',
   horaAtendimento: '15:45:00',
   situacaoAtendimento: 'AGENDADO',
+  situacaoReserva: 'AGENDADA',
+  frequenciaAssistencial: 'NAO_REGISTRADA',
   version: 1,
 };
 
-function criarComponente(): Agenda {
+function criarComponente(servicos = {}): Agenda {
   const usuarioService = { obterUsuarioLogado: () => of({ idPublico: 'u', nome: 'Admin', email: 'a@a.com', tipoUsuario: 'ADMINISTRADOR', unidadeAtuacao: 'CAPS' }) };
   const profissionalService = { listar: () => of([]) };
-  const agendamentoService = { buscarAgendaPorPeriodo: () => of([]), atualizarStatus: () => of(base) };
+  const agendamentoService = { buscarAgendaPorPeriodo: () => of([]), atualizarStatus: () => of(base), ...servicos };
   const router = { navigate: () => Promise.resolve(true) };
-  return new Agenda(usuarioService as any, profissionalService as any, agendamentoService as any, router as any);
+  const agenda = new Agenda(usuarioService as any, profissionalService as any, agendamentoService as any, router as any, { markForCheck() {} } as any);
+  agenda.usuarioLogado = { idPublico: 'admin-sintetico', nome: 'Admin', email: '', tipoUsuario: 'ADMINISTRADOR', unidadeAtuacao: 'CAPS_I' };
+  return agenda;
 }
 
 describe('Agenda', () => {
@@ -93,6 +98,63 @@ describe('Agenda', () => {
     ]);
   });
 
+  it('preserva a justificativa e exige consulta e nova decisão após versão desatualizada', () => {
+    const correcao = { ...base, frequenciaAssistencial: 'PRESENTE' } as const;
+    const atual = { ...correcao, version: 2 };
+    const corrigirFrequencia = vi.fn()
+      .mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 422, error: { code: 'STALE_VERSION' } })))
+      .mockReturnValueOnce(of(atual));
+    const buscarAgendaPorPeriodo = vi.fn().mockReturnValue(of([atual]));
+    const component = criarComponente({ corrigirFrequencia, buscarAgendaPorPeriodo });
+    component.corrigirFrequencia(correcao);
+    component.justificativa = 'Justificativa sintética conferida.';
+
+    component.confirmarCorrecao();
+    expect(component.revisaoDesatualizada).toBe(true);
+    expect(component.justificativa).toBe('Justificativa sintética conferida.');
+    expect(component.erroGeral).toContain('desatualizados');
+    expect(buscarAgendaPorPeriodo).not.toHaveBeenCalled();
+    component.confirmarCorrecao();
+    expect(corrigirFrequencia).toHaveBeenCalledOnce();
+
+    component.tentarNovamente();
+    component.corrigirFrequencia(atual);
+    expect(component.justificativa).toBe('Justificativa sintética conferida.');
+    expect(corrigirFrequencia).toHaveBeenCalledOnce();
+    component.confirmarCorrecao();
+    expect(corrigirFrequencia).toHaveBeenLastCalledWith(base.id, 'FALTOU', 2, 'Justificativa sintética conferida.');
+  });
+
+  it('exibe o conflito de negócio sem atribuir alteração a outro profissional', () => {
+    const atualizarStatus = vi.fn().mockReturnValue(throwError(() =>
+      new HttpErrorResponse({ status: 409, error: { code: 'BUSINESS_CONFLICT', message: 'Já há frequência registrada.' } })));
+    const component = criarComponente({ atualizarStatus });
+    component.registrarPresenca(base);
+    expect(component.erroGeral).toBe('Já há frequência registrada.');
+    expect(atualizarStatus).toHaveBeenCalledOnce();
+  });
+
+  it('bloqueia outro envio enquanto um atendimento está sendo atualizado', () => {
+    const resposta = new Subject<AgendamentoDTO>();
+    const atualizarStatus = vi.fn(() => resposta.asObservable());
+    const c = criarComponente({ atualizarStatus });
+    c.registrarPresenca(base); c.registrarFalta({ ...base, id: 2 });
+    expect(atualizarStatus).toHaveBeenCalledOnce();
+    expect(c.atualizandoId).toBe(base.id);
+    resposta.error(new HttpErrorResponse({ status: 0 }));
+    c.registrarPresenca(base); expect(atualizarStatus).toHaveBeenCalledOnce();
+    expect(c.acoesBloqueadas).toBe(true);
+  });
+  it('descarta consulta anterior e não conserva atendimentos após falha', () => {
+    const anterior = new Subject<AgendamentoDTO[]>();
+    const atual = new Subject<AgendamentoDTO[]>();
+    const buscarAgendaPorPeriodo = vi.fn().mockReturnValueOnce(anterior.asObservable()).mockReturnValueOnce(atual.asObservable());
+    const c = criarComponente({ buscarAgendaPorPeriodo });
+    c.carregarAgenda(true); c.carregarAgenda(true);
+    anterior.next([base]); expect(c.agendamentos).toEqual([]);
+    atual.error(new HttpErrorResponse({ status: 503 }));
+    expect(c.agendamentos).toEqual([]); expect(c.acoesBloqueadas).toBe(true);
+  });
   it('controla exibição das ações principais no card', () => {
     const component = criarComponente();
     component.podeCriarAgendamento = true;
@@ -100,7 +162,21 @@ describe('Agenda', () => {
 
     expect(component.podeRegistrarFrequencia({ ...base, dataAgendamento: '2020-01-01' })).toBe(true);
     expect(component.podeRemarcar({ ...base, tipoAcompanhamento: 'INDIVIDUAL' })).toBe(true);
-    expect(component.podeRemarcar({ ...base, situacaoAtendimento: 'CANCELADO' })).toBe(false);
+    expect(component.podeRemarcar({ ...base, situacaoAtendimento: 'CANCELADO', situacaoReserva: 'CANCELADA' })).toBe(false);
     expect(component.podeRemarcar({ ...base, tipoAcompanhamento: 'GRUPO_TERAPEUTICO' })).toBe(false);
+  });
+  it('preserva presença de reserva cancelada e distingue frequência inconclusiva', () => {
+    const component = criarComponente();
+    const cancelada: AgendamentoDTO = { ...base, situacaoReserva: 'CANCELADA', frequenciaAssistencial: 'PRESENTE' };
+    component.agendamentos = [cancelada, { ...base, frequenciaAssistencial: null }];
+    expect(component.resumoCanonico).toEqual(expect.arrayContaining([
+      { label: 'Reserva: Cancelada', total: 1 }, { label: 'Frequência: Presente', total: 1 },
+      { label: 'Frequência: Não confirmada', total: 1 },
+    ]));
+    expect(component.podeRegistrarFrequencia(cancelada)).toBe(false);
+    expect(component.podeRegularizar(cancelada)).toBe(false);
+    expect(component.podeCorrigirFrequencia(cancelada)).toBe(true);
+    component.usuarioLogado = { ...component.usuarioLogado!, tipoUsuario: 'RECEPCAO' };
+    expect(component.podeCorrigirFrequencia(cancelada)).toBe(false);
   });
 });

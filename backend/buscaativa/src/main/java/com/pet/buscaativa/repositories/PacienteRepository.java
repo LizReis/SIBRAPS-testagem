@@ -34,9 +34,18 @@ public interface PacienteRepository extends JpaRepository<Paciente, Long>, JpaSp
     @Query("select p from Paciente p where p.idPublico = :idPublico")
     Optional<Paciente> findByIdPublicoForUpdate(UUID idPublico);
 
+    @Query("select p.idPublico from Paciente p where p.indicadoresPendentes = true order by p.idPublico")
+    List<UUID> findIdsComIndicadoresPendentes();
+
     Optional<Paciente> findByCns(String cns);
 
     Optional<Paciente> findByCpf(String cpf);
+
+    @Query(value = "select p.* from tb_paciente p where p.cpf_normalizado = :documento", nativeQuery = true)
+    Optional<Paciente> findByCpfNormalizado(@Param("documento") String documento);
+
+    @Query(value = "select p.* from tb_paciente p where p.cns_normalizado = :documento", nativeQuery = true)
+    Optional<Paciente> findByCnsNormalizado(@Param("documento") String documento);
 
     Optional<Paciente> findByNome(String nome);
 
@@ -47,6 +56,9 @@ public interface PacienteRepository extends JpaRepository<Paciente, Long>, JpaSp
     List<Paciente> findByNomeIgnoreCaseAndNomeMaeIgnoreCaseAndDataNascimento(
     String nome, String nomeMae, LocalDate dataNascimento);
 
+    @Query("select p.idPublico from Paciente p where p.statusPaciente = :status order by p.idPublico")
+    List<UUID> findIdsPorStatus(@org.springframework.data.repository.query.Param("status") StatusPaciente status);
+
     List<Paciente> findByStatusPaciente(StatusPaciente statusPaciente);
 
     List<Paciente> findByStatusPacienteAndClassificacaoRisco(StatusPaciente statusPaciente, ClassificacaoRisco classificacaoRisco);
@@ -55,7 +67,8 @@ public interface PacienteRepository extends JpaRepository<Paciente, Long>, JpaSp
             select p from Paciente p
             left join fetch p.profissionalReferencia pr
             where p.statusPaciente = :status
-              and p.classificacaoRisco = :classificacao
+              and (p.classificacaoRisco = :classificacao or
+                   (p.gatilhoVisitaAcionado = true and coalesce(p.indicadoresPendentes, false) = false))
               and (:dataInicio is null or p.dataUltimaPresenca >= :dataInicio)
               and (:dataFim is null or p.dataUltimaPresenca <= :dataFim)
               and (:profissionalId is null or pr.idPublico = :profissionalId)

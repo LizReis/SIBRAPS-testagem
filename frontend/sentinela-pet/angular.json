@@ -47,10 +47,23 @@
               ],
               "outputHashing": "all",
               "optimization": {
+                "styles": {
+                  "minify": true,
+                  "inlineCritical": false
+                },
                 "fonts": {
                   "inline": false
                 }
               }
+            },
+            "ensaio": {
+              "optimization": false,
+              "extractLicenses": false,
+              "sourceMap": true,
+              "fileReplacements": [{
+                "replace": "src/app/services/configuracao-contrato.ts",
+                "with": "src/app/services/configuracao-contrato.ensaio.ts"
+              }]
             },
             "development": {
               "optimization": false,
@@ -69,6 +82,9 @@
             "production": {
               "buildTarget": "sentinela-pet:build:production"
             },
+            "ensaio": {
+              "buildTarget": "sentinela-pet:build:ensaio"
+            },
             "development": {
               "buildTarget": "sentinela-pet:build:development"
             }
@@ -76,7 +92,12 @@
           "defaultConfiguration": "development"
         },
         "test": {
-          "builder": "@angular/build:unit-test"
+          "builder": "@angular/build:unit-test",
+          "configurations": {
+            "ensaio": {
+              "buildTarget": "sentinela-pet:build:ensaio"
+            }
+          }
         }
       }
     }

@@ -1,7 +1,10 @@
+import { interpretarErroHttp } from '../../services/erro-http';
+import { contratoExperimental } from '../../services/configuracao-contrato';
 import {
     CommonModule
 } from '@angular/common';
 import {
+    ChangeDetectorRef,
     Component,
     HostListener,
     OnDestroy,
@@ -14,10 +17,12 @@ import {
     RouterLink
 } from '@angular/router';
 import {
+    EMPTY,
+    Observable,
     Subject,
-    debounceTime,
-    distinctUntilChanged,
-    filter,
+    catchError,
+    of,
+    timer,
     switchMap,
     takeUntil
 } from 'rxjs';
@@ -43,28 +48,57 @@ export class Pacientes implements OnInit, OnDestroy {
     readonly Math = Math;
     termo = '';
     classificacao = '';
-    status = 'ATIVO';
+    status = contratoExperimental ? '' : 'ATIVO';
     acompanhamento = '';
     pagina = 0;
     tamanho = 10;
     dados ? : PacientePesquisa;
     carregando = false;
+    erroConsulta = '';
+    buscaIncompleta = false;
     podeCadastrar = false;
     podeEditar = false;
     menu ? : string;
-    private busca$ = new Subject < string > ();
+    private busca$ = new Subject<boolean>();
     private destroy$ = new Subject < void > ();
-    constructor(private service: PacienteService, usuario: UsuarioLogadoService) {
-        usuario.obterUsuarioLogado().subscribe(u => {
-            this.podeCadastrar = podeCadastrarPaciente(u.tipoUsuario);
-            this.podeEditar = podeEditarPaciente(u.tipoUsuario);
+    constructor(private service: PacienteService, usuario: UsuarioLogadoService, private readonly cdr: ChangeDetectorRef) {
+        usuario.obterUsuarioLogado().subscribe({
+            next: u => {
+                this.podeCadastrar = podeCadastrarPaciente(u.tipoUsuario);
+                this.podeEditar = podeEditarPaciente(u.tipoUsuario);
+            },
+            error: e => this.falharConsulta(e),
         });
     }
     ngOnInit() {
-        this.busca$.pipe(debounceTime(350), distinctUntilChanged(), filter(v => this.buscaValida(v)), switchMap(() => {
-            this.pagina = 0;
-            return this.consultar()
-        }), takeUntil(this.destroy$)).subscribe();
+        this.busca$.pipe(
+            switchMap(digitada => {
+                this.dados = undefined;
+                this.menu = undefined;
+                this.erroConsulta = '';
+                this.buscaIncompleta = digitada && !this.buscaValida(this.termo);
+                this.carregando = !this.buscaIncompleta;
+                this.cdr.markForCheck();
+                if (this.buscaIncompleta) {
+                    this.carregando = false;
+                    this.cdr.markForCheck();
+                    return EMPTY;
+                }
+                const espera: Observable<number | null> = digitada ? timer(350) : of(null);
+                return espera.pipe(
+                    switchMap(() => this.consultar()),
+                    catchError(e => {
+                        this.falharConsulta(e);
+                        return EMPTY;
+                    }),
+                );
+            }),
+            takeUntil(this.destroy$),
+        ).subscribe(dados => {
+            this.dados = dados;
+            this.carregando = false;
+            this.cdr.markForCheck();
+        });
         this.carregar();
     }
     ngOnDestroy() {
@@ -76,13 +110,15 @@ export class Pacientes implements OnInit, OnDestroy {
         return !v.trim() || (!!d && [11, 15].includes(d.length)) || (!d && v.trim().length >= 3);
     }
     pesquisar() {
-        this.busca$.next(this.termo);
+        this.pagina = 0;
+        this.busca$.next(true);
     }
     filtrar() {
         this.pagina = 0;
         this.carregar();
     }
     consultar() {
+        this.erroConsulta = '';
         this.carregando = true;
         return this.service.pesquisar({
             q: this.termo.trim() || undefined,
@@ -94,20 +130,18 @@ export class Pacientes implements OnInit, OnDestroy {
         });
     }
     carregar() {
-        this.consultar().subscribe({
-            next: d => {
-                this.dados = d;
-                this.carregando = false
-            },
-            error: () => {
-                this.carregando = false
-            }
-        });
+        this.busca$.next(false);
+    }
+    private falharConsulta(erro: unknown): void {
+        this.dados = undefined;
+        this.carregando = false;
+        this.erroConsulta = interpretarErroHttp(erro, { padrao: 'Não foi possível consultar a lista de pacientes.' }).mensagem;
+        this.cdr.markForCheck();
     }
     limpar() {
         this.termo = '';
         this.classificacao = '';
-        this.status = 'ATIVO';
+        this.status = contratoExperimental ? '' : 'ATIVO';
         this.acompanhamento = '';
         this.pagina = 0;
         this.carregar();
@@ -125,8 +159,8 @@ export class Pacientes implements OnInit, OnDestroy {
         const d = (p.cpf || '').replace(/\D/g, '');
         return d.length === 11 ? `CPF •••.${d.slice(3,6)}.${d.slice(6,9)}-••` : `CNS •••••••••${(p.cns||'').slice(-4)}`
     }
-    label(v ? : string) {
-        return (v || '').replaceAll('_', ' ').toLowerCase().replace(/\b\w/g, x => x.toUpperCase())
+    label(v?: string | null) {
+        return (v || 'Não confirmado').replaceAll('_', ' ').toLowerCase().replace(/\b\w/g, x => x.toUpperCase())
     }
     @HostListener('document:click') fechar() {
         this.menu = undefined

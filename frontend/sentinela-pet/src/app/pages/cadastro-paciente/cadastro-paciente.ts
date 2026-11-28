@@ -1,17 +1,19 @@
+import { interpretarErroHttp } from '../../services/erro-http';
+import { contratoExperimental } from '../../services/configuracao-contrato';
+import { VersoesPacienteLocal } from '../../services/contrato-clinico-local';
 import { CommonModule } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, OnInit } from '@angular/core';
+import { ChangeDetectorRef, Component, OnInit } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 
 import { UnidadeSaude, UnidadeSaudeService } from '../../services/unidade-saude-service';
 import { ProfissionalService, UsuarioReferencia } from '../../services/profissional/profissional-service';
+import { CadastroExistente } from './cadastro-existente';
 
 import {
   PacientePayload,
   PacienteService,
-  ValidationError,
-  StandardError,
 } from '../../services/paciente/paciente-service';
 
 enum SexoEnum {
@@ -46,7 +48,7 @@ enum CapsEnum {
 @Component({
   selector: 'app-cadastro-paciente',
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule],
+  imports: [CommonModule, ReactiveFormsModule, CadastroExistente],
   templateUrl: './cadastro-paciente.html',
   styleUrl: './cadastro-paciente.css',
 })
@@ -61,10 +63,13 @@ export class CadastroPaciente implements OnInit {
     'nome', 'nomeMae', 'dataNascimento', 'sexo', 'racacor', 'situacaoRua',
   ];
 
-  readonly camposDocumentos = [
-    'cpf', 'cns', 'telefone', 'usfReferencia', 'capsReferencia',
-    'tipoAcompanhamento',
-  ];
+  private versoesLocais?: VersoesPacienteLocal;
+  get edicaoSomenteCadastral(): boolean { return contratoExperimental && this.modoEdicao; }
+
+  get camposDocumentos(): string[] {
+    return ['cpf', 'cns', 'telefone', 'usfReferencia', 'capsReferencia',
+      ...(this.edicaoSomenteCadastral ? [] : ['tipoAcompanhamento'])];
+  }
 
   readonly camposEndereco = [
     'endereco.cep', 'endereco.estado', 'endereco.cidade', 'endereco.bairro',
@@ -84,12 +89,21 @@ export class CadastroPaciente implements OnInit {
   erroReferencias = false;
   carregandoPaciente = false;
   salvando = false;
+  cadastroDesatualizado = false;
 
   erroGeral: string | null = null;
   errosPorCampo: Record<string, string> = {};
 
   modoEdicao = false;
   idPublico: string | null = null;
+  vinculoExistenteConfirmado = false;
+
+  onVinculoExistenteConfirmado(): void {
+    this.vinculoExistenteConfirmado = true;
+    this.erroGeral = null;
+    this.errosPorCampo = {};
+    this.cdr.markForCheck();
+  }
 
   pacienteForm = new FormGroup({
     nome: new FormControl('', Validators.required),
@@ -140,6 +154,7 @@ export class CadastroPaciente implements OnInit {
     private unidadeSaudeService: UnidadeSaudeService,
     private pacienteService: PacienteService,
     private profissionalService: ProfissionalService,
+    private readonly cdr: ChangeDetectorRef,
   ) {}
 
   ngOnInit(): void {
@@ -147,7 +162,12 @@ export class CadastroPaciente implements OnInit {
     this.modoEdicao = !!this.idPublico;
 
     this.carregarUnidadesSaude();
-    this.carregarReferencias();
+    if (this.edicaoSomenteCadastral) {
+      this.pacienteForm.controls.tipoAcompanhamento.disable();
+      this.pacienteForm.controls.profissionalReferenciaId.disable();
+    } else {
+      this.carregarReferencias();
+    }
     this.pacienteForm.controls.situacaoRua.valueChanges.subscribe((rua) => {
       this.atualizarValidadoresEndereco(rua === true);
     });
@@ -156,14 +176,17 @@ export class CadastroPaciente implements OnInit {
   carregarReferencias(): void {
     this.carregandoReferencias = true;
     this.erroReferencias = false;
+    this.cdr.markForCheck();
     this.profissionalService.listarElegiveisParaReferencia().subscribe({
       next: usuarios => {
         this.usuariosReferencia = usuarios;
         this.carregandoReferencias = false;
+        this.cdr.markForCheck();
       },
       error: () => {
         this.erroReferencias = true;
         this.carregandoReferencias = false;
+        this.cdr.markForCheck();
       },
     });
   }
@@ -171,11 +194,13 @@ export class CadastroPaciente implements OnInit {
   carregarUnidadesSaude(): void {
     this.carregandoUnidades = true;
     this.erroUnidades = false;
+    this.cdr.markForCheck();
 
     this.unidadeSaudeService.listarUnidades().subscribe({
       next: (unidades) => {
         this.unidadesSaude = unidades;
         this.carregandoUnidades = false;
+        this.cdr.markForCheck();
 
         // Só carrega os dados do paciente depois que as unidades estiverem
         // disponíveis, para conseguir casar o objeto certo no select.
@@ -184,10 +209,10 @@ export class CadastroPaciente implements OnInit {
         }
       },
 
-      error: (erro) => {
-        console.error(erro);
+      error: () => {
         this.erroUnidades = true;
         this.carregandoUnidades = false;
+        this.cdr.markForCheck();
       },
     });
   }
@@ -195,9 +220,12 @@ export class CadastroPaciente implements OnInit {
   carregarPaciente(idPublico: string): void {
     this.carregandoPaciente = true;
     this.erroGeral = null;
+    this.cdr.markForCheck();
 
     this.pacienteService.buscarPorId(idPublico).subscribe({
       next: (paciente) => {
+        this.versoesLocais = paciente.local;
+        this.cadastroDesatualizado = false;
         const unidadeCorrespondente =
           this.unidadesSaude.find((u) => u.id === paciente.usfReferencia?.id) ?? null;
 
@@ -232,17 +260,22 @@ export class CadastroPaciente implements OnInit {
         this.aplicarMascaraCep();
 
         this.carregandoPaciente = false;
+        this.cdr.markForCheck();
       },
 
       error: (erro) => {
-        console.error(erro);
-        this.erroGeral = 'Não foi possível carregar os dados do paciente.';
+        this.erroGeral = interpretarErroHttp(erro, { padrao: 'Não foi possível carregar os dados do paciente.' }).mensagem;
         this.carregandoPaciente = false;
+        this.cdr.markForCheck();
       },
     });
   }
 
   salvarPaciente(): void {
+    // Um vinculo confirmado nao pode acionar acidentalmente o POST legado
+    // de novo paciente. A tela clinica continua protegida pelo escopo antigo.
+    if (this.salvando || this.carregandoPaciente || this.cadastroDesatualizado
+        || (this.vinculoExistenteConfirmado && !this.modoEdicao)) return;
     this.erroGeral = null;
     this.errosPorCampo = {};
 
@@ -299,14 +332,16 @@ export class CadastroPaciente implements OnInit {
     };
 
     const request$ = this.modoEdicao
-      ? this.pacienteService.atualizarPaciente(this.idPublico!, paciente)
+      ? this.pacienteService.atualizarPaciente(this.idPublico!, paciente, this.versoesLocais)
       : this.pacienteService.cadastrarPaciente(paciente);
 
     request$.subscribe({
-      next: () => {
+      next: cadastro => {
         this.salvando = false;
 
-        if (this.modoEdicao) {
+        if (cadastro && 'vinculo' in cadastro) {
+          this.router.navigate(['/pacientes/detalhes', cadastro.paciente], { queryParams: { vinculo: cadastro.vinculo } });
+        } else if (this.modoEdicao) {
           this.router.navigate(['/pacientes/detalhes', this.idPublico]);
         } else {
           this.router.navigate(['/pacientes']);
@@ -378,38 +413,14 @@ export class CadastroPaciente implements OnInit {
   }
 
   private tratarErro(erro: HttpErrorResponse): void {
-    if (!erro.error) {
-      this.erroGeral = 'Não foi possível conectar ao servidor. Tente novamente.';
-      return;
+    const resultado = interpretarErroHttp(erro, { escrita: true, padrao: 'Não foi possível salvar os dados do paciente.' });
+    for (const campo of resultado.campos) {
+      if (this.pacienteForm.get(campo.fieldName)) this.errosPorCampo[campo.fieldName] = campo.message;
     }
-
-    if (erro.status === 422 && Array.isArray(erro.error.errors)) {
-      const validationError = erro.error as ValidationError;
-
-      for (const campo of validationError.errors) {
-        this.errosPorCampo[campo.fieldName] = campo.message;
-      }
-
-      this.erroGeral = validationError.message;
-      this.marcarCamposComoTocados();
-      return;
-    }
-
-    if (erro.status === 409) {
-      const standardError = erro.error as StandardError;
-      this.erroGeral = standardError.message ?? 'Já existe um paciente com esses dados.';
-      return;
-    }
-
-    if (erro.error.message) {
-      const standardError = erro.error as StandardError;
-      this.erroGeral = standardError.message;
-      return;
-    }
-
-    this.erroGeral = this.modoEdicao
-      ? 'Não foi possível atualizar o paciente.'
-      : 'Não foi possível salvar o paciente.';
+    this.erroGeral = resultado.mensagem;
+    this.cadastroDesatualizado = this.modoEdicao && (resultado.tipo === 'STALE_VERSION' || erro.status === 0 || erro.status >= 500);
+    this.marcarCamposComoTocados();
+    this.cdr.markForCheck();
   }
 
   private marcarCamposComoTocados(): void {
@@ -420,6 +431,7 @@ export class CadastroPaciente implements OnInit {
   }
 
   cancelar(): void {
+    if (this.salvando) return;
     if (this.modoEdicao && this.idPublico) {
       this.router.navigate(['/pacientes/detalhes', this.idPublico]);
     } else {

@@ -7,6 +7,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
 @Slf4j
+@org.springframework.context.annotation.Profile("test")
 @Component
 @RequiredArgsConstructor
 public class AlertaPacientesVermelhosScheduler {
@@ -19,7 +20,7 @@ public class AlertaPacientesVermelhosScheduler {
         try {
             service.enviarAlertasDiarios();
         } catch (Exception e) {
-            log.error("RF26: falha inesperada no job de alertas.", e);
+            log.error("RF26: falha inesperada no job de alertas. Tipo: {}", e.getClass().getSimpleName());
         }
     }
 }

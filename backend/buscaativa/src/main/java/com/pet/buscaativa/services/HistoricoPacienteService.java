@@ -19,10 +19,18 @@ public interface HistoricoPacienteService {
     void registrarAgendamento(Agendamento agendamento);
 
     void registrarAlteracaoDeAtendimento(Agendamento agendamento, SituacaoAtendimento statusAnterior);
+    void registrarCorrecaoDeFrequencia(Agendamento agendamento,
+            com.pet.buscaativa.entities.enums.FrequenciaAssistencial anterior);
+
+    void validarHistoricoRegularizacao(Agendamento agendamento, boolean fatoRegistrado);
+
+    void registrarFatoRegularizado(Agendamento agendamento);
 
     void registrarSituacaoAtual(Paciente paciente, String descricao);
 
     void registrarFrequenciaGrupo(Paciente paciente, SessaoGrupo sessao, StatusPresencaGrupo status);
+
+    void validarHistoricoCorrecaoGrupo(Paciente paciente, SessaoGrupo sessao, StatusPresencaGrupo anterior);
 
     void corrigirFrequenciaGrupo(Paciente paciente, SessaoGrupo sessao, StatusPresencaGrupo status);
 }

@@ -36,6 +36,7 @@ import com.pet.buscaativa.services.PacienteService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 
+@org.springframework.context.annotation.Profile("test")
 @RestController
 @RequestMapping("/api/pacientes")
 @RequiredArgsConstructor
@@ -94,7 +95,7 @@ public class PacienteController {
         return ResponseEntity.ok(pacienteService.findByNome(termo));
     }
 
-    @PreAuthorize("hasAnyRole('ADMINISTRADOR', 'RECEPCAO')")
+    @PreAuthorize("hasAnyRole('ADMINISTRADOR', 'RECEPCAO', 'PROFISSIONAL')")
     @PostMapping
     public ResponseEntity<PacienteDTO> insert(@Valid @RequestBody PacienteDTO pacienteDTO, 
         @RequestParam(value = "ignorarSimilaridade", defaultValue = "false") boolean ignorarSimilaridade){

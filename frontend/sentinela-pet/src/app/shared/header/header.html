@@ -1,14 +1,14 @@
 <header class="header">
   <!-- Botão Assistente Virtual -->
-  <button type="button" class="menu-button" aria-label="Abrir ou fechar menu lateral" (click)="toggleMenu()">
-    <span class="material-symbols-outlined" aria-hidden="true">menu</span>
+  <button type="button" class="menu-button" aria-label="Abrir ou fechar menu lateral" aria-controls="menu-lateral" [attr.aria-expanded]="menuAberto" (click)="toggleMenu()">
+    <span class="bi bi-list" aria-hidden="true"></span>
   </button>
 
   <!-- Profile -->
   <div class="header-actions">
     <button type="button" class="notification-button" aria-label="Notificações">
-      <span class="material-symbols-outlined" aria-hidden="true">notifications</span>
-      @if (totalNotificacoes > 0) { <span class="notification-badge">{{ totalNotificacoes }}</span> }
+      <span class="bi bi-bell" aria-hidden="true"></span>
+      @if (totalNotificacoes !== null && totalNotificacoes > 0) { <span class="notification-badge">{{ totalNotificacoes }}</span> }
     </button>
     @if (userName) { <div class="profile-info"><strong>{{ userName }}</strong><span>{{ userRole }}</span></div> }
     <div class="profile-avatar" [style.background]="avatarColor" [attr.aria-label]="userName ? 'Avatar de ' + userName + ', ' + userRole : 'Avatar do usuário logado'">

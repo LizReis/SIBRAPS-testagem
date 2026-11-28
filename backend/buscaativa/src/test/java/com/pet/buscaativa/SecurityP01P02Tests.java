@@ -30,7 +30,7 @@ import com.pet.buscaativa.services.TokenService;
 import com.pet.buscaativa.services.impl.SusApiAdapter;
 import tools.jackson.databind.ObjectMapper;
 
-@SpringBootTest
+@SpringBootTest(properties = "SIBRAPS_CORS_ALLOWED_ORIGINS=https://ui.test.local")
 @AutoConfigureMockMvc(print = MockMvcPrint.NONE)
 @Transactional
 class SecurityP01P02Tests extends SecurityTestSupport {
@@ -62,13 +62,18 @@ class SecurityP01P02Tests extends SecurityTestSupport {
 
     private String signed(byte[] key, Instant expires, String issuer) {
         return JWT.create().withIssuer(issuer).withSubject(admin.getEmail())
+                .withClaim("uid", admin.getIdPublico().toString())
                 .withExpiresAt(expires).sign(Algorithm.HMAC256(key));
     }
 
     private void assertUnauthorized(String token) throws Exception {
         var request = get("/api/usuarios/me");
         if (token != null) request.header("Authorization", "Bearer " + token);
-        assertEquals(401, mvc.perform(request).andReturn().getResponse().getStatus());
+        var response = mvc.perform(request).andReturn().getResponse();
+        assertEquals(401, response.getStatus());
+        var error = json.readTree(response.getContentAsString());
+        assertEquals("AUTHENTICATION_REQUIRED", error.get("code").asString());
+        assertEquals(response.getHeader("X-Correlation-ID"), error.get("correlationId").asString());
     }
 
     @Test
@@ -105,9 +110,101 @@ class SecurityP01P02Tests extends SecurityTestSupport {
     }
     @Test void jwt12NoToken() throws Exception { assertUnauthorized(null); }
     @Test void jwt13ProfessionalCannotManageUsers() throws Exception {
-        assertEquals(403, mvc.perform(get("/api/usuarios")
+        var response = mvc.perform(get("/api/usuarios")
                 .header("Authorization", "Bearer " + tokens.gerarToken(professional)))
+                .andReturn().getResponse();
+        assertEquals(403, response.getStatus());
+        var error = json.readTree(response.getContentAsString());
+        assertEquals("ACCESS_DENIED", error.get("code").asString());
+        assertEquals(response.getHeader("X-Correlation-ID"), error.get("correlationId").asString());
+    }
+
+    @Test
+    void loginWithUnknownUserOrWrongPasswordHasSameSafeError() throws Exception {
+        String unknown = UUID.randomUUID() + "@test.local";
+        String wrong = UUID.randomUUID().toString();
+        for (String email : java.util.List.of(admin.getEmail(), unknown)) {
+            var body = json.writeValueAsString(java.util.Map.of("email", email, "senha", wrong));
+            var response = mvc.perform(post("/api/auth/login").contentType("application/json").content(body))
+                    .andReturn().getResponse();
+            assertEquals(401, response.getStatus());
+            var error = json.readTree(response.getContentAsString());
+            assertEquals("AUTHENTICATION_REQUIRED", error.get("code").asString());
+            assertEquals("Autenticação válida é necessária para acessar este recurso.", error.get("message").asString());
+            assertFalse(response.getContentAsString().contains(wrong));
+            assertFalse(response.getContentAsString().contains(email));
+        }
+    }
+
+    @Test
+    void validSignatureForRemovedUserIsUnauthorized() throws Exception {
+        String token = tokens.gerarToken(admin);
+        users.delete(admin);
+        users.flush();
+        assertUnauthorized(token);
+    }
+
+    @Test
+    void tokenForRemovedAccountDoesNotAuthenticateReplacementWithSameEmail() throws Exception {
+        String token = tokens.gerarToken(admin);
+        String email = admin.getEmail();
+        users.delete(admin);
+        users.flush();
+        professional.setEmail(email);
+        users.saveAndFlush(professional);
+
+        assertUnauthorized(token);
+        var response = mvc.perform(get("/api/usuarios/me")
+                .header("Authorization", "Bearer " + tokens.gerarToken(professional)))
+                .andReturn().getResponse();
+        assertEquals(200, response.getStatus());
+        assertEquals(professional.getIdPublico().toString(),
+                json.readTree(response.getContentAsString()).get("idPublico").asString());
+    }
+
+    @Test
+    void validSignatureRequiresExpirationAndAccountIdentity() throws Exception {
+        var signer = Algorithm.HMAC256(TEST_KEY);
+        assertUnauthorized(JWT.create().withIssuer("buscaativa-api").withSubject(admin.getEmail())
+                .withClaim("uid", admin.getIdPublico().toString()).sign(signer));
+        assertUnauthorized(JWT.create().withIssuer("buscaativa-api").withSubject(admin.getEmail())
+                .withExpiresAt(Instant.now().plusSeconds(120)).sign(signer));
+    }
+
+    @Test
+    void corsAcceptsOnlyConfiguredOriginWithoutCookies() throws Exception {
+        var allowed = mvc.perform(options("/api/usuarios/me")
+                .header("Origin", "https://ui.test.local")
+                .header("Access-Control-Request-Method", "GET")
+                .header("Access-Control-Request-Headers", "Authorization"))
+                .andReturn().getResponse();
+        assertEquals(200, allowed.getStatus());
+        assertEquals("https://ui.test.local", allowed.getHeader("Access-Control-Allow-Origin"));
+        assertNull(allowed.getHeader("Access-Control-Allow-Credentials"));
+        var denied = mvc.perform(options("/api/usuarios/me")
+                .header("Origin", "https://ui.test.local.example")
+                .header("Access-Control-Request-Method", "GET"))
+                .andReturn().getResponse();
+        assertEquals(403, denied.getStatus());
+        assertNull(denied.getHeader("Access-Control-Allow-Origin"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"/v3/api-docs", "/v3/api-docs.yaml", "/swagger-ui.html", "/swagger-ui/index.html"})
+    void openApiIsUnavailableWithOrWithoutAuthentication(String path) throws Exception {
+        assertEquals(403, mvc.perform(get(path)).andReturn().getResponse().getStatus());
+        assertEquals(403, mvc.perform(get(path).header("Authorization", "Bearer " + tokens.gerarToken(admin)))
                 .andReturn().getResponse().getStatus());
+    }
+
+    @Test
+    void malformedJsonOnLoginDoesNotEchoRequestContent() throws Exception {
+        String invalid = "synthetic-invalid-login-payload";
+        var response = mvc.perform(post("/api/auth/login").contentType("application/json")
+                .content("{\"email\": " + invalid + "}")).andReturn().getResponse();
+        assertEquals(400, response.getStatus());
+        assertEquals("MALFORMED_REQUEST", json.readTree(response.getContentAsString()).get("code").asString());
+        assertFalse(response.getContentAsString().contains(invalid));
     }
     @Test void jwt14PreviousSigningKeyHasNoFallback() throws Exception {
         var previous = new com.pet.buscaativa.services.impl.TokenServiceImpl(
@@ -115,13 +212,8 @@ class SecurityP01P02Tests extends SecurityTestSupport {
         assertUnauthorized(previous.gerarToken(admin));
     }
 
-    @Test void jwt14ActualCompromisedKeyCannotImpersonateAdmin() throws Exception {
-        byte[] retired = RetiredJwtFixture.key();
-        try {
-            assertUnauthorized(signed(retired, Instant.now().plusSeconds(120), "buscaativa-api"));
-        } finally {
-            java.util.Arrays.fill(retired, (byte) 0);
-        }
+    @Test void jwt14SyntheticRetiredKeyCannotImpersonateAdmin() throws Exception {
+        assertUnauthorized(signed(randomBytes(), Instant.now().plusSeconds(120), "buscaativa-api"));
     }
 
     @ParameterizedTest

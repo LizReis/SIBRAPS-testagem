@@ -1,8 +1,9 @@
 # Segurança do backend — correções P01 e P02
 
-Esta etapa altera somente a configuração JWT e a exposição do console H2. Não
-constitui aprovação de segurança da implantação nem corrige os outros achados da
-auditoria (P03–P16 e Q01–Q04).
+Este documento descreve a configuração JWT e a exposição do console H2; não
+constitui aprovação de segurança da implantação. As correções posteriores de
+P03–P05 estão em [Etapa2](correcao-agendamentos-p03-p04-p05.md).
+P06–P16 e Q01–Q04 permanecem fora desses escopos.
 
 ## Configuração e perfis
 
@@ -31,61 +32,17 @@ auditoria (P03–P16 e Q01–Q04).
   produção fictício, conta administrativa ou banco de produção foi criado por
   esta correção. Não forneça bancos reais para executar testes.
 
-## Desenvolvimento local — Bash
+## Desenvolvimento local
 
-Em uma nova sessão local, a partir da raiz do repositório:
+O procedimento atual usa os perfis `test,dev,diagnostico-migracao` com o
+classpath de testes, dados sintéticos e bind em loopback. A aplicação
+operacional exige esquema já migrado e credenciais externas. O roteiro atual
+descreve as variáveis de ambiente, o login de demonstração e o proxy Angular.
+[Configuração local da Etapa 9](etapa9-relatorio-final.md#12-configuração-para-ensaio-local-seguro)
 
-```bash
-# Não execute com set -x: os valores não devem aparecer no terminal/logs.
-export JWT_SECRET_BASE64="$(openssl rand -base64 32)"
-export DEV_DB_PASSWORD="$(openssl rand -base64 32)"
-export SPRING_PROFILES_ACTIVE=dev
-cd backend/buscaativa
-bash mvnw verify
-java -jar target/buscaativa-0.0.1-SNAPSHOT.jar
-```
-
-Os comandos geram valores apenas nesta sessão; não os exibem. Se reiniciar o
-processo mantendo a sessão, mantenha as mesmas variáveis. Gerar outra chave
-invalida os tokens existentes. Em implantação, provisione e retenha a chave em
-um gerenciador de segredos: não execute uma geração nova a cada reinício.
-
-Para iniciar somente o frontend, em outro terminal:
-
-```bash
-cd frontend/sentinela-pet
-npm ci
-npm start
-```
-
-O contrato de login permanece `POST /api/auth/login`, corpo com `email` e `senha`,
-resposta com `token` e `tipo: Bearer`. O proxy Angular padrão aponta para a API
-na porta 8080. Não há alteração nos guards ou armazenamento do frontend nesta etapa.
-
-## Desenvolvimento local — PowerShell
-
-Da raiz do repositório:
-
-```powershell
-$rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
-$bytes = New-Object byte[] 32
-try {
-    $rng.GetBytes($bytes)
-    $env:JWT_SECRET_BASE64 = [Convert]::ToBase64String($bytes)
-    $rng.GetBytes($bytes)
-    $env:DEV_DB_PASSWORD = [Convert]::ToBase64String($bytes)
-} finally {
-    [Array]::Clear($bytes, 0, $bytes.Length)
-    $rng.Dispose()
-}
-$env:SPRING_PROFILES_ACTIVE = 'dev'
-Set-Location backend/buscaativa
-.\mvnw.cmd verify
-java -jar target/buscaativa-0.0.1-SNAPSHOT.jar
-```
-
-Os exemplos não contêm valores fixos utilizáveis. Evite transcrição, depuração
-ou comandos que imprimam variáveis/ambiente. Restrinja o acesso ao processo.
+Armazene a chave do ambiente definitivo em um gerenciador de segredos e
+preserve-a nos reinícios normais. Uma rotação invalida as sessões anteriores.
+Evite transcrição, depuração ou comandos que imprimam os valores.
 
 ## Testes
 
@@ -105,11 +62,18 @@ credenciais do ambiente real ou fallback da aplicação. Não existe uma nova ch
 fixa de testes que a aplicação possa aceitar em produção. O teste de contexto
 simula a integração SUS; os demais testes de integração já o faziam.
 
-As regressões da chave comprometida leem o material **somente em memória**, do
-commit local `e92606fb463dc7880684ab193b5a9dd543e0efed`, para verificar que a
-configuração e o token antigo são rejeitados. Requerem Git e esse objeto no clone;
-em exportação sem histórico, falham explicitamente em vez de declarar aprovação.
-Não fazem acesso de rede nem republicam a chave/token em fixtures ou logs.
+As regressões não executam Git e não dependem do histórico. A política imutável
+mantém o fingerprint histórico revogado; testes usam material sintético e um
+fingerprint proibido controlado para exercitar o mesmo construtor usado na
+inicialização real. A chave histórica não é republicada nem recuperada pelos testes.
+A verificação da configuração desse fingerprint complementa o teste funcional da
+política; não equivale a reassinar um token com o material histórico.
+
+Os testes podem ser executados mesmo com `JWT_SECRET_BASE64`, `DEV_DB_PASSWORD`
+e `SPRING_PROFILES_ACTIVE=dev` no terminal. Não é necessário limpar variáveis.
+Integrações selecionam explicitamente `test`; contextos que verificam ausência de
+configuração isolam as fontes externas localmente. O ambiente do processo não é
+alterado. Iniciar a aplicação em `dev` e executar os testes são procedimentos distintos.
 
 No ambiente cloud preparado desta sessão, os comandos equivalentes são:
 
@@ -170,6 +134,27 @@ não altera regras de USF/CAPS nem o esquema das entidades.
    ausência de `DevConfig` não cria nem preserva contas demonstrativas como
    mecanismo de implantação.
 
-Esta mudança não configura infraestrutura de produção, TLS público, CORS,
-revogação individual de JWT, atualizações gerais de dependências ou as demais
-correções da auditoria. Valide esses requisitos separadamente antes de uso real.
+O relatório da Etapa 9 detalha a política CORS atual e as decisões ainda
+necessárias sobre infraestrutura, TLS e revogação individual.
+[Segurança operacional da Etapa 9](etapa9-relatorio-final.md#6-segurança-operacional)
+
+## Logging temporário
+
+O nível padrão de Spring Security é WARN. Para diagnóstico local controlado,
+habilite temporariamente DEBUG com `--logging.level.org.springframework.security=DEBUG`
+no comando do backend. No PowerShell o mesmo argumento se aplica. Remova o
+argumento após o diagnóstico. Evite TRACE, captura de cabeçalhos e compartilhamento
+de logs com credenciais ou informações de pacientes. A configuração não suprime
+falhas de inicialização, erros nem resultados dos testes.
+
+## Integração contínua
+
+`.github/workflows/ci.yml` executa backend e build Angular em PRs para `main`,
+pushes na `main` e manualmente. Não exige Secrets. O checkout raso é suficiente.
+O backend usa Java21 e `bash ./mvnw verify`; o frontend usa Node22 e npm11.6.2.
+O workflow principal oferece a suíte Angular no job manual
+`run_frontend_tests`. O workflow da branch de trabalho executa a suíte completa,
+o contrato experimental e os cenários de navegador. O relatório da Etapa 9
+registra o resultado dessas execuções. As regras de aprovação e os checks
+obrigatórios dependem da proteção de branch no GitHub.
+[Regressão da Etapa 9](etapa9-relatorio-final.md#8-regressão-e-resultados)

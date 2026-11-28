@@ -11,8 +11,13 @@ describe('permissões de pacientes', () => {
     },
   );
 
-  it('mantém o profissional apenas com acesso de consulta', () => {
-    expect(podeCadastrarPaciente('PROFISSIONAL')).toBe(false);
-    expect(podeEditarPaciente('PROFISSIONAL')).toBe(false);
+  it('permite cadastro e edição cadastral ao profissional', () => {
+    expect(podeCadastrarPaciente('PROFISSIONAL')).toBe(true);
+    expect(podeEditarPaciente('PROFISSIONAL')).toBe(true);
+  });
+
+  it('nao autoriza perfis desconhecidos a cadastrar ou editar', () => {
+    expect(podeCadastrarPaciente('DESCONHECIDO')).toBe(false);
+    expect(podeEditarPaciente('DESCONHECIDO')).toBe(false);
   });
 });

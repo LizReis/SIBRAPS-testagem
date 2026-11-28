@@ -223,8 +223,12 @@ class IsolamentoUnidadeTests extends SecurityTestSupport {
         var ausente = getAs(ad, "/api/pacientes/" + UUID.randomUUID() + sufixo);
         assertEquals(404, fora.getStatus());
         assertEquals(404, ausente.getStatus());
-        assertTrue(json.readTree(fora.getContentAsString()).get("message").asString()
-                .startsWith("Resource not found. Id "));
+        var erroFora = json.readTree(fora.getContentAsString());
+        var erroAusente = json.readTree(ausente.getContentAsString());
+        assertEquals("RESOURCE_NOT_FOUND", erroFora.get("code").asString());
+        assertEquals("O recurso solicitado não foi encontrado.", erroFora.get("message").asString());
+        assertEquals(erroFora.get("code"), erroAusente.get("code"));
+        assertEquals(erroFora.get("message"), erroAusente.get("message"));
         assertFalse(fora.getContentAsString().contains(pI.getNome()));
     }
 
@@ -308,6 +312,245 @@ class IsolamentoUnidadeTests extends SecurityTestSupport {
         var selecao = ok(ad, "/api/usuarios/profissionais-selecao");
         assertFalse(selecao.toString().contains(coordenadorI.getIdPublico().toString()));
         assertTrue(selecao.toString().contains(coordenadorAd.getIdPublico().toString()));
+    }
+
+    @Test
+    void mudancaDeCoordenadorNaoTransfereGrupoOuSessaoDeOutroCaps() throws Exception {
+        // A origem foi comprovada na criacao, antes da transferencia.
+        GrupoTerapeutico grupoComOrigem = new GrupoTerapeutico();
+        grupoComOrigem.setTema("Isolamento origem CAPS AD");
+        grupoComOrigem.setCoordenador(coordenadorAd);
+        grupoComOrigem.setRecorrencia(RecorrenciaGrupo.UNICA);
+        grupoComOrigem.setHorarioPadrao(LocalTime.of(10, 0));
+        grupoComOrigem.registrarUnidadeDeOrigem(coordenadorAd);
+        grupoComOrigem = grupos.saveAndFlush(grupoComOrigem);
+
+        SessaoGrupo sessaoComOrigem = new SessaoGrupo();
+        sessaoComOrigem.setGrupo(grupoComOrigem);
+        sessaoComOrigem.setDataSessao(LocalDate.now().plusDays(7));
+        sessaoComOrigem.setHorario(LocalTime.of(10, 0));
+        sessaoComOrigem.setStatus(StatusSessaoGrupo.AGENDADA);
+        sessaoComOrigem.registrarUnidadeDeOrigemDoGrupo();
+        sessaoComOrigem = sessoes.saveAndFlush(sessaoComOrigem);
+
+        Long grupoId = grupoComOrigem.getId();
+        Long sessaoId = sessaoComOrigem.getId();
+        assertEquals(200, getAs(ad, "/api/grupos/" + grupoId).getStatus());
+
+        // A mudanca de coordenador nao autoriza o CAPS I a ler nem editar
+        // o grupo ou sua sessao, cuja origem continua sendo CAPS AD.
+        grupoComOrigem.setCoordenador(coordenadorI);
+        grupos.saveAndFlush(grupoComOrigem);
+        assertEquals("CAPS_AD", grupoComOrigem.getUnidadeOrigemChave());
+        assertEquals("CAPS_AD", sessaoComOrigem.getUnidadeOrigemChave());
+
+        assertEquals(404, getAs(capsI, "/api/grupos/" + grupoId).getStatus());
+        assertEquals(404, getAs(capsI, "/api/grupos/" + grupoId + "/participantes").getStatus());
+        assertFalse(ok(capsI, "/api/grupos").valueStream()
+                .anyMatch(g -> g.get("id").asLong() == grupoId));
+        String periodo = "/api/grupos/sessoes?dataInicio=" + LocalDate.now().plusDays(6)
+                + "&dataFim=" + LocalDate.now().plusDays(8);
+        assertFalse(ok(capsI, periodo).valueStream()
+                .anyMatch(s -> s.get("id").asLong() == sessaoId));
+
+        assertEquals(404, postAs(capsI, "/api/grupos/sessoes",
+                "{\"grupoId\":" + grupoId + ",\"dataSessao\":\"" + LocalDate.now().plusDays(9)
+                        + "\",\"horario\":\"10:00:00\",\"participantesIds\":[]}").getStatus());
+        assertEquals(StatusSessaoGrupo.AGENDADA, sessoes.findById(sessaoId)
+                .orElseThrow().getStatus());
+    }
+
+    @Test
+    void sessaoDeOutraUnidadeNaoFicaAutorizadaAoMudarGrupo() throws Exception {
+        GrupoTerapeutico local = new GrupoTerapeutico();
+        local.setTema("Isolamento grupo novo CAPS AD");
+        local.setCoordenador(coordenadorAd);
+        local.setRecorrencia(RecorrenciaGrupo.SEMANAL);
+        local.setHorarioPadrao(LocalTime.of(11, 0));
+        local.registrarUnidadeDeOrigem(coordenadorAd);
+        local = grupos.saveAndFlush(local);
+
+        GrupoTerapeutico externo = new GrupoTerapeutico();
+        externo.setTema("Isolamento grupo novo CAPS I");
+        externo.setCoordenador(coordenadorI);
+        externo.setRecorrencia(RecorrenciaGrupo.UNICA);
+        externo.setHorarioPadrao(LocalTime.of(11, 0));
+        externo.registrarUnidadeDeOrigem(coordenadorI);
+        externo = grupos.saveAndFlush(externo);
+
+        SessaoGrupo propria = new SessaoGrupo();
+        propria.setGrupo(local);
+        propria.setDataSessao(LocalDate.now().plusDays(10));
+        propria.setHorario(LocalTime.of(11, 0));
+        propria.setStatus(StatusSessaoGrupo.AGENDADA);
+        propria.registrarUnidadeDeOrigemDoGrupo();
+        propria = sessoes.saveAndFlush(propria);
+
+        // Inconsistencia sintetica: trocar apenas grupo nao altera origem.
+        SessaoGrupo estrangeira = new SessaoGrupo();
+        estrangeira.setGrupo(externo);
+        estrangeira.setDataSessao(LocalDate.now().minusDays(1));
+        estrangeira.setHorario(LocalTime.of(11, 0));
+        estrangeira.setStatus(StatusSessaoGrupo.AGENDADA);
+        estrangeira.registrarUnidadeDeOrigemDoGrupo();
+        estrangeira = sessoes.saveAndFlush(estrangeira);
+        estrangeira.setGrupo(local);
+        sessoes.saveAndFlush(estrangeira);
+
+        Long grupoId = local.getId();
+        Long idLocal = propria.getId();
+        Long idExterno = estrangeira.getId();
+        assertEquals("CAPS_I", estrangeira.getUnidadeOrigemChave());
+        assertEquals("CAPS_AD", estrangeira.getGrupo().getUnidadeOrigemChave());
+
+        var grupoJson = ok(ad, "/api/grupos/" + grupoId);
+        assertEquals(LocalDate.now().plusDays(10).toString(),
+                grupoJson.get("dataPrimeiraSessao").asString());
+        assertFalse(grupoJson.get("iniciado").asBoolean());
+
+        String periodo = "/api/grupos/sessoes?dataInicio=" + LocalDate.now().minusDays(2)
+                + "&dataFim=" + LocalDate.now().plusDays(11);
+        var ids = ok(ad, periodo).valueStream().map(s -> s.get("id").asLong()).toList();
+        assertTrue(ids.contains(idLocal));
+        assertFalse(ids.contains(idExterno));
+
+        assertEquals(404, mvc.perform(patch("/api/grupos/sessoes/" + idExterno + "/status")
+                .param("novoStatus", "AGENDADA")
+                .header("Authorization", "Bearer " + tokens.gerarToken(ad)))
+                .andReturn().getResponse().getStatus());
+        assertEquals(404, postAs(ad, "/api/grupos/sessoes/" + idExterno + "/participantes",
+                "{\"pacienteId\":\"" + pAd.getIdPublico() + "\"}").getStatus());
+        assertEquals(StatusSessaoGrupo.AGENDADA,
+                sessoes.findById(idExterno).orElseThrow().getStatus());
+
+        var respostaData = getAs(ad, "/api/grupos/" + grupoId + "/proxima-data-sugerida");
+        assertEquals(200, respostaData.getStatus());
+        assertEquals(LocalDate.now().plusDays(17),
+                LocalDate.parse(respostaData.getContentAsString().replace("\"", "")));
+
+        // Uma sessao estrangeira nao pode aparecer por consultas auxiliares
+        // nem contaminar os indicadores de frequencia exportados.
+        var idsRetroativos = ok(ad, "/api/grupos/" + grupoId
+                + "/sessoes-para-inscricao-retroativa").valueStream()
+                .map(s -> s.get("sessaoId").asLong()).toList();
+        assertTrue(idsRetroativos.contains(idLocal));
+        assertFalse(idsRetroativos.contains(idExterno));
+
+        participante(estrangeira, pAd, StatusPresencaGrupo.PRESENTE);
+        estrangeira.setStatus(StatusSessaoGrupo.REALIZADA);
+        sessoes.saveAndFlush(estrangeira);
+
+        var membros = ok(ad, "/api/grupos/" + grupoId + "/participantes");
+        assertFalse(membros.valueStream()
+                .anyMatch(p -> p.get("pacienteId").asString()
+                        .equals(pAd.getIdPublico().toString())));
+
+        for (String formato : List.of("pdf", "excel")) {
+            var exportacao = getAs(ad, "/api/relatorios/frequencia-grupos/"
+                    + formato + "?grupoId=" + grupoId);
+            assertEquals(200, exportacao.getStatus());
+            String conteudo = extrair(exportacao.getContentAsByteArray(), formato);
+            assertFalse(conteudo.contains(local.getTema()),
+                    "Frequencia de sessao estrangeira nao pode constar na exportacao " + formato);
+        }
+
+        assertEquals("CAPS_I", sessoes.findById(idExterno).orElseThrow()
+                .getUnidadeOrigemChave());
+    }
+
+    @Test
+    void operacaoEmLoteNaoAlteraSerieComSessaoDeOutraUnidade() throws Exception {
+        GrupoTerapeutico grupoLocal = new GrupoTerapeutico();
+        grupoLocal.setTema("Isolamento operacao em lote");
+        grupoLocal.setCoordenador(coordenadorAd);
+        grupoLocal.setRecorrencia(RecorrenciaGrupo.SEMANAL);
+        grupoLocal.setHorarioPadrao(LocalTime.of(10, 0));
+        grupoLocal.registrarUnidadeDeOrigem(coordenadorAd);
+        grupoLocal = grupos.saveAndFlush(grupoLocal);
+
+        GrupoTerapeutico grupoExterno = new GrupoTerapeutico();
+        grupoExterno.setTema("Isolamento origem de sessao externa");
+        grupoExterno.setCoordenador(coordenadorI);
+        grupoExterno.setRecorrencia(RecorrenciaGrupo.UNICA);
+        grupoExterno.setHorarioPadrao(LocalTime.of(10, 0));
+        grupoExterno.registrarUnidadeDeOrigem(coordenadorI);
+        grupoExterno = grupos.saveAndFlush(grupoExterno);
+
+        SessaoGrupo local = new SessaoGrupo();
+        local.setGrupo(grupoLocal);
+        local.setDataSessao(LocalDate.now().plusDays(10));
+        local.setHorario(LocalTime.of(10, 0));
+        local.setStatus(StatusSessaoGrupo.AGENDADA);
+        local.registrarUnidadeDeOrigemDoGrupo();
+        local = sessoes.saveAndFlush(local);
+        participante(local, pAd, StatusPresencaGrupo.NAO_REGISTRADA);
+
+        SessaoGrupo externa = new SessaoGrupo();
+        externa.setGrupo(grupoExterno);
+        externa.setDataSessao(LocalDate.now().plusDays(17));
+        externa.setHorario(LocalTime.of(10, 0));
+        externa.setStatus(StatusSessaoGrupo.AGENDADA);
+        externa.registrarUnidadeDeOrigemDoGrupo();
+        externa = sessoes.saveAndFlush(externa);
+        externa.setGrupo(grupoLocal);
+        sessoes.saveAndFlush(externa);
+
+        Long grupoId = grupoLocal.getId();
+        Long sessaoLocalId = local.getId();
+        Long sessaoExternaId = externa.getId();
+
+        // O sistema nao pode aplicar uma inscricao ou exclusao em parte da
+        // serie quando existe sessao de origem divergente.
+        assertEquals(404, postAs(ad, "/api/grupos/" + grupoId + "/inscricoes-futuras",
+                "{\"pacienteId\":\"" + pAdB.getIdPublico() + "\"}").getStatus());
+        assertEquals(404, mvc.perform(delete("/api/grupos/" + grupoId
+                + "/participantes/" + pAd.getIdPublico())
+                .header("Authorization", "Bearer " + tokens.gerarToken(ad)))
+                .andReturn().getResponse().getStatus());
+
+        assertTrue(participantes.findBySessaoGrupoAndPaciente(
+                sessoes.findById(sessaoLocalId).orElseThrow(), pAd).isPresent(),
+                "O participante local precisa permanecer inscrito.");
+        assertTrue(participantes.findBySessaoGrupoAndPaciente(
+                sessoes.findById(sessaoLocalId).orElseThrow(), pAdB).isEmpty(),
+                "Uma inscricao recusada nao pode criar participante.");
+        assertTrue(participantes.findBySessaoGrupoAndPaciente(
+                sessoes.findById(sessaoExternaId).orElseThrow(), pAdB).isEmpty());
+        assertEquals("CAPS_I", sessoes.findById(sessaoExternaId)
+                .orElseThrow().getUnidadeOrigemChave());
+    }
+
+    @Test
+    void inscricoesColetivasNaoPodemAlterarPacienteDeOutraUnidade() throws Exception {
+        GrupoTerapeutico grupo = grupo(coordenadorAd, "Cadastro paciente fora da unidade");
+        SessaoGrupo sessao = sessao(grupo, LocalDate.now().plusDays(5),
+                StatusSessaoGrupo.AGENDADA);
+        int faltasAntes = pI.getCountFaltas();
+
+        // Nao ha frequencias antigas neste grupo: antes da nova guarda
+        // esta inscricao retroativa poderia vincular um paciente do CAPS I.
+        String corpoRetroativo = "{\"pacienteId\":\"" + pI.getIdPublico()
+                + "\",\"frequenciasPassadas\":[]}";
+        assertEquals(404, postAs(ad, "/api/grupos/" + grupo.getId()
+                + "/inscricoes-retroativas", corpoRetroativo).getStatus());
+        assertEquals(404, postAs(ad, "/api/grupos/" + grupo.getId()
+                + "/inscricoes-futuras",
+                "{\"pacienteId\":\"" + pI.getIdPublico() + "\"}").getStatus());
+
+        assertTrue(participantes.findBySessaoGrupoAndPaciente(sessao, pI).isEmpty());
+        assertEquals(faltasAntes, pacientes.findById(pI.getId())
+                .orElseThrow().getCountFaltas());
+
+        // Dado legado sintetico de participacao cruzada nao autoriza a
+        // unidade a excluir ou corrigir o fato de outra unidade.
+        participante(sessao, pI, StatusPresencaGrupo.NAO_REGISTRADA);
+        assertEquals(404, mvc.perform(delete("/api/grupos/" + grupo.getId()
+                + "/participantes/" + pI.getIdPublico())
+                .header("Authorization", "Bearer " + tokens.gerarToken(ad)))
+                .andReturn().getResponse().getStatus());
+        assertTrue(participantes.findBySessaoGrupoAndPaciente(sessao, pI).isPresent());
+        assertEquals(faltasAntes, pacientes.findById(pI.getId())
+                .orElseThrow().getCountFaltas());
     }
 
     @Test
@@ -718,4 +961,97 @@ class IsolamentoUnidadeTests extends SecurityTestSupport {
             SecurityContextHolder.clearContext();
         }
     }
+
+    @Test
+    void profissionalPodeCadastrarPacienteMasNaoEditarCadastroExistente() throws Exception {
+        // Documentos sintéticos matematicamente válidos, sem dados de pacientes reais.
+        var dados = json.convertValue(new PacienteDTO(pAd), java.util.Map.class);
+        dados.remove("idPublico");
+        dados.put("nome", "Cadastro autorizado por profissional");
+        dados.put("cpf", "52998224725");
+        dados.put("cns", "700000000000005");
+        dados.put("sexo", "FEMININO");
+        dados.put("racacor", "PARDA");
+        dados.put("countFaltas", null);
+        dados.put("situacaoRua", true);
+        dados.put("endereco", null);
+        dados.put("profissionalReferenciaId", null);
+
+        var resposta = postAs(profissionalAd, "/api/pacientes", json.writeValueAsString(dados));
+        assertEquals(201, resposta.getStatus(), resposta.getContentAsString());
+        var criado = json.readTree(resposta.getContentAsString());
+        UUID id = UUID.fromString(criado.get("idPublico").asString());
+        assertTrue(pacientes.findByIdPublico(id).isPresent());
+        assertEquals("Cadastro autorizado por profissional", ok(profissionalAd,
+                "/api/pacientes/" + id).get("nome").asString());
+
+        var edicao = mvc.perform(put("/api/pacientes/" + id)
+                .header("Authorization", "Bearer " + tokens.gerarToken(profissionalAd))
+                .contentType("application/json").content(json.writeValueAsString(dados)))
+                .andReturn().getResponse();
+        assertEquals(403, edicao.getStatus(), edicao.getContentAsString());
+    }
+
+    @Test
+    void similaridadeLegadaPedeConfirmacaoSemExporOutroCadastroOuGravar() {
+        var dados = json.convertValue(new PacienteDTO(pAd), java.util.Map.class);
+        dados.remove("idPublico");
+        dados.remove("cpf");
+        dados.remove("cns");
+        dados.remove("countFaltas");
+        PacienteDTO dto = json.convertValue(dados, PacienteDTO.class);
+        long antes = pacientes.count();
+
+        SecurityContextHolder.getContext().setAuthentication(
+                UsernamePasswordAuthenticationToken.authenticated(ad, null, ad.getAuthorities()));
+        try {
+            var recusa = assertThrows(com.pet.buscaativa.services.exceptions.SimilarPatientException.class,
+                    () -> pacienteService.save(dto, false));
+            var request = new org.springframework.mock.web.MockHttpServletRequest("POST", "/api/pacientes");
+            var response = new com.pet.buscaativa.services.exceptions.ResourceExceptionHandler().applicationFailure(recusa, request);
+            assertEquals(400, response.getStatusCode().value());
+            var erro = response.getBody();
+            assertEquals("PATIENT_SIMILARITY_CONFIRMATION", erro.getCode());
+            assertTrue(erro.getMessage().contains("confirme"));
+            assertFalse(erro.getMessage().contains(pAd.getCpf()));
+            assertFalse(erro.getMessage().contains(pAd.getCns()));
+            assertFalse(erro.getMessage().contains(pAd.getNome()));
+            assertEquals(antes, pacientes.count());
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
+    }
+
+    @Test
+    void inativacaoLegadaNaoDistinguePacienteAusenteOuDeOutraUnidade() throws Exception {
+        for (UUID id : List.of(pI.getIdPublico(), UUID.randomUUID())) {
+            var response = mvc.perform(delete("/api/pacientes/" + id)
+                    .header("Authorization", "Bearer " + tokens.gerarToken(ad))).andReturn().getResponse();
+            assertEquals(404, response.getStatus());
+            var error = json.readTree(response.getContentAsString());
+            assertEquals("RESOURCE_NOT_FOUND", error.get("code").asString());
+            assertEquals("O recurso solicitado não foi encontrado.", error.get("message").asString());
+        }
+        assertEquals(StatusPaciente.ATIVO, pacientes.findByIdPublico(pI.getIdPublico()).orElseThrow().getStatusPaciente());
+    }
+
+    @Test
+    void profissionalDeOutraUnidadeNaoPodeCadastrarPacienteComoSeFosseDaUsfAlheia() throws Exception {
+        Usuario profissionalUsfB = usuario(UnidadeAtuacao.USF, usfB.getUsfAtuacao(), TipoUsuario.PROFISSIONAL);
+        var dados = json.convertValue(new PacienteDTO(pAd), java.util.Map.class);
+        dados.remove("idPublico");
+        dados.put("cpf", "52998224725");
+        dados.put("cns", "700000000000005");
+        dados.put("sexo", "FEMININO");
+        dados.put("racacor", "PARDA");
+        dados.put("countFaltas", null);
+        dados.put("situacaoRua", true);
+        dados.put("endereco", null);
+        dados.put("profissionalReferenciaId", null);
+
+        var resposta = postAs(profissionalUsfB, "/api/pacientes", json.writeValueAsString(dados));
+        assertEquals(404, resposta.getStatus(), resposta.getContentAsString());
+        assertTrue(pacientes.findByCpf("52998224725").isEmpty());
+    }
+
 }

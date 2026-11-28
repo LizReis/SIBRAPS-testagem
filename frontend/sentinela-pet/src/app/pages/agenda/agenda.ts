@@ -1,3 +1,7 @@
+import { Subscription } from 'rxjs';
+import { podeCriarAgendamento } from '../../auth/permissoes';
+import { interpretarErroHttp } from '../../services/erro-http';
+import { contratoExperimental } from '../../services/configuracao-contrato';
 import {
     CommonModule
 } from '@angular/common';
@@ -5,6 +9,7 @@ import {
     HttpErrorResponse
 } from '@angular/common/http';
 import {
+    ChangeDetectorRef,
     Component,
     HostListener,
     OnDestroy,
@@ -25,7 +30,8 @@ import {
 import {
     AgendamentoDTO,
     AgendamentoService,
-    StandardError
+    rotuloReserva,
+    rotuloFrequencia,
 } from '../../services/agendamento-service';
 import {
     UsuarioLogadoDTO,
@@ -62,6 +68,7 @@ export class Agenda implements OnInit, OnDestroy {
     private readonly horaFinalPadrao = 18;
     private relogioId: ReturnType < typeof setInterval > | null = null;
     private ultimaConsulta = '';
+    private consultaAgenda?: Subscription;
 
     dataSelecionada: string = this.formatarDataISO(new Date());
     mesCalendario = this.inicioDoMes(this.criarDataLocal(this.dataSelecionada));
@@ -144,6 +151,7 @@ export class Agenda implements OnInit, OnDestroy {
         private profissionalService: ProfissionalService,
         private agendamentoService: AgendamentoService,
         private router: Router,
+        private readonly cdr: ChangeDetectorRef,
     ) {}
 
     ngOnInit(): void {
@@ -153,15 +161,15 @@ export class Agenda implements OnInit, OnDestroy {
                 this.usuarioLogado = usuario;
                 this.podeFiltrarProfissional = usuario.tipoUsuario !== 'PROFISSIONAL';
                 this.podeConfigurarAgenda = ['ADMINISTRADOR', 'RECEPCAO', 'PROFISSIONAL'].includes(usuario.tipoUsuario);
-                this.podeCriarAgendamento = usuario.tipoUsuario === 'ADMINISTRADOR' || usuario.tipoUsuario === 'RECEPCAO';
+                this.podeCriarAgendamento = podeCriarAgendamento(usuario.tipoUsuario);
                 this.carregandoUsuarioLogado = false;
 
                 if (this.podeFiltrarProfissional) this.carregarProfissionais();
                 this.carregarAgenda();
             },
             error: (erro) => {
-                console.error('Erro ao identificar usuário logado', erro);
-                this.erroGeral = 'Não foi possível identificar o usuário logado.';
+                this.erroGeral = interpretarErroHttp(erro, { padrao: 'Não foi possível identificar o usuário logado.' }).mensagem;
+                this.cdr.markForCheck();
                 this.carregandoUsuarioLogado = false;
             },
         });
@@ -169,6 +177,7 @@ export class Agenda implements OnInit, OnDestroy {
 
     ngOnDestroy(): void {
         if (this.relogioId) clearInterval(this.relogioId);
+        this.consultaAgenda?.unsubscribe();
     }
 
     @HostListener('document:click') fecharMenuAoClicarFora(): void {
@@ -184,10 +193,11 @@ export class Agenda implements OnInit, OnDestroy {
             next: (profissionais) => {
                 this.profissionais = profissionais;
                 this.carregandoProfissionais = false;
+                this.cdr.markForCheck();
             },
-            error: (erro) => {
-                console.error('Erro ao carregar profissionais', erro);
+            error: () => {
                 this.carregandoProfissionais = false;
+                this.cdr.markForCheck();
             },
         });
     }
@@ -200,18 +210,26 @@ export class Agenda implements OnInit, OnDestroy {
         const profissionalId = this.podeFiltrarProfissional ? (this.profissionalSelecionadoId ?? undefined) : undefined;
         const chave = `${this.visualizacao}|${inicio}|${fim}|${profissionalId ?? 'todos'}`;
         if (!forcar && chave === this.ultimaConsulta) return;
+        this.consultaAgenda?.unsubscribe();
         this.ultimaConsulta = chave;
+        this.agendaRecarregada = false;
+        if (this.correcao) this.revisaoDesatualizada = true;
+        this.agendamentos = [];
         this.carregando = true;
         this.erroGeral = null;
         this.menuAbertoId = null;
-        this.agendamentoService.buscarAgendaPorPeriodo(inicio, fim, profissionalId).subscribe({
+        this.consultaAgenda = this.agendamentoService.buscarAgendaPorPeriodo(inicio, fim, profissionalId).subscribe({
             next: (agendamentos) => {
                 this.agendamentos = this.ordenar(agendamentos);
+                this.agendaRecarregada = true;
                 this.carregando = false;
+                this.cdr.markForCheck();
             },
             error: (erro) => {
-                console.error('Erro ao carregar agenda', erro);
-                this.erroGeral = this.mensagemErroAgenda();
+                this.agendamentos = [];
+                this.ultimaConsulta = '';
+                this.erroGeral = interpretarErroHttp(erro, { padrao: this.mensagemErroAgenda() }).mensagem;
+                this.cdr.markForCheck();
                 this.carregando = false;
             },
         });
@@ -365,33 +383,130 @@ export class Agenda implements OnInit, OnDestroy {
         }));
     }
 
-    podeRegistrarFrequencia(a: AgendamentoDTO): boolean {
-        return a.dataAgendamento <= this.formatarDataISO(new Date()) && ['AGENDADO', 'REMARCADO'].includes(a.situacaoAtendimento);
+    get resumoCanonico(): { label: string; total: number }[] {
+        const reservas = ['AGENDADA', 'REMARCADA', 'CANCELADA', 'SUBSTITUIDA', null] as const;
+        const frequencias = ['NAO_REGISTRADA', 'PRESENTE', 'FALTOU', null] as const;
+        return [
+            ...reservas.map(situacao => ({
+                label: `Reserva: ${rotuloReserva(situacao)}`,
+                total: this.agendamentos.filter(a => (a.situacaoReserva ?? null) === situacao).length,
+            })),
+            ...frequencias.map(frequencia => ({
+                label: `Frequência: ${rotuloFrequencia(frequencia)}`,
+                total: this.agendamentos.filter(a => (a.frequenciaAssistencial ?? null) === frequencia).length,
+            })),
+        ];
     }
+
+    readonly rotuloReserva = rotuloReserva;
+    readonly rotuloFrequencia = rotuloFrequencia;
+
+    podeRegistrarFrequencia(a: AgendamentoDTO): boolean {
+        const u = this.usuarioLogado;
+        const vigente = a.situacaoReserva === 'AGENDADA' || a.situacaoReserva === 'REMARCADA';
+        return !!u && (u.tipoUsuario !== 'PROFISSIONAL' || u.idPublico === a.usuarioId)
+            && a.dataAgendamento <= this.formatarDataISO(new Date())
+            && !a.migracaoPendente
+            && (contratoExperimental ? vigente && a.frequenciaAssistencial === 'NAO_REGISTRADA'
+                : ['AGENDADO', 'REMARCADO'].includes(a.situacaoAtendimento));
+    }
+    podeCancelar(a: AgendamentoDTO): boolean {
+        const u = this.usuarioLogado;
+        return contratoExperimental && !a.migracaoPendente && !!u && (u.tipoUsuario !== 'PROFISSIONAL' || u.idPublico === a.usuarioId)
+            && a.frequenciaAssistencial === 'NAO_REGISTRADA'
+            && (a.situacaoReserva === 'AGENDADA' || a.situacaoReserva === 'REMARCADA');
+    }
+    cancelarReserva(a: AgendamentoDTO): void {
+        if (this.podeCancelar(a)) this.marcarStatus(a, 'CANCELADO');
+    }
+    podeRegularizar(a: AgendamentoDTO): boolean {
+        const u = this.usuarioLogado;
+        return contratoExperimental && !a.migracaoPendente && a.situacaoReserva === 'CANCELADA' && a.frequenciaAssistencial === 'NAO_REGISTRADA'
+            && !!u && (u.tipoUsuario === 'ADMINISTRADOR'
+                || (u.tipoUsuario === 'PROFISSIONAL' && u.idPublico === a.usuarioId));
+    }
+
     podeCorrigirFrequencia(a: AgendamentoDTO): boolean {
-        return !!this.usuarioLogado && ['ADMINISTRADOR', 'PROFISSIONAL'].includes(this.usuarioLogado.tipoUsuario)
-            && a.dataAgendamento <= this.formatarDataISO(new Date()) && ['PRESENTE', 'FALTOU'].includes(a.situacaoAtendimento);
+        return !a.migracaoPendente && !!this.usuarioLogado && ['ADMINISTRADOR', 'PROFISSIONAL'].includes(this.usuarioLogado.tipoUsuario)
+            && (this.usuarioLogado.tipoUsuario !== 'PROFISSIONAL' || this.usuarioLogado.idPublico === a.usuarioId)
+            && a.dataAgendamento <= this.formatarDataISO(new Date())
+            && ['PRESENTE', 'FALTOU'].includes(contratoExperimental ? a.frequenciaAssistencial ?? '' : a.situacaoAtendimento);
     }
     podeRemarcar(a: AgendamentoDTO): boolean {
-        return this.podeCriarAgendamento && ['AGENDADO', 'REMARCADO', 'FALTOU'].includes(a.situacaoAtendimento) && a.situacaoAtendimento !== 'REMARCADO_ORIGEM' && a.tipoAcompanhamento !== 'GRUPO_TERAPEUTICO';
+        const elegivel = contratoExperimental
+            ? (a.situacaoReserva === 'AGENDADA' || a.situacaoReserva === 'REMARCADA')
+                && (a.frequenciaAssistencial === 'NAO_REGISTRADA' || a.frequenciaAssistencial === 'FALTOU')
+            : ['AGENDADO', 'REMARCADO', 'FALTOU'].includes(a.situacaoAtendimento);
+        return this.podeCriarAgendamento && elegivel && !a.migracaoPendente && a.tipoAcompanhamento !== 'GRUPO_TERAPEUTICO';
     }
     possuiAcoes(a: AgendamentoDTO): boolean {
-        return this.podeRegistrarFrequencia(a) || this.podeCorrigirFrequencia(a) || this.podeRemarcar(a);
+        return this.podeCancelar(a) || this.podeRegistrarFrequencia(a) || this.podeCorrigirFrequencia(a) || this.podeRemarcar(a) || this.podeRegularizar(a);
     }
     toggleMenu(event: Event, id: number): void {
         event.stopPropagation();
         this.menuAbertoId = this.menuAbertoId === id ? null : id;
     }
     registrarPresenca(a: AgendamentoDTO): void {
-        this.marcarStatus(a, 'PRESENTE');
+        if (this.podeRegistrarFrequencia(a)) this.marcarStatus(a, 'PRESENTE');
     }
     registrarFalta(a: AgendamentoDTO): void {
-        this.marcarStatus(a, 'FALTOU');
+        if (this.podeRegistrarFrequencia(a)) this.marcarStatus(a, 'FALTOU');
     }
+    readonly contratoExperimental = contratoExperimental;
+    correcao?: AgendamentoDTO;
+    revisaoDesatualizada = false;
+    private agendaRecarregada = true;
+    justificativa = '';
+    tipoRegularizacao: 'RECUPERAR' | 'PRESENTE' | 'FALTOU' = 'RECUPERAR';
+
     corrigirFrequencia(a: AgendamentoDTO): void {
+        if (this.acoesBloqueadas || (!this.podeCorrigirFrequencia(a) && !this.podeRegularizar(a))) return;
+        if (contratoExperimental) {
+            if (this.revisaoDesatualizada && !this.agendaRecarregada) return;
+            if (!this.revisaoDesatualizada || this.correcao?.id !== a.id) this.justificativa = '';
+            this.correcao = a;
+            this.revisaoDesatualizada = false;
+            this.tipoRegularizacao = 'RECUPERAR';
+            this.menuAbertoId = null;
+            return;
+        }
         this.marcarStatus(a, a.situacaoAtendimento === 'PRESENTE' ? 'FALTOU' : 'PRESENTE');
     }
+    get acoesBloqueadas(): boolean {
+        return this.atualizandoId !== null || this.carregando || !this.agendaRecarregada;
+    }
+    confirmarCorrecao(): void {
+        const a = this.correcao;
+        const justificativa = this.justificativa.trim();
+        if (!a || (!this.podeCorrigirFrequencia(a) && !this.podeRegularizar(a)) || this.revisaoDesatualizada || this.acoesBloqueadas || justificativa.length < 10 || justificativa.length > 2000) return;
+        this.erroGeral = null;
+        const destino = a.frequenciaAssistencial === 'PRESENTE' ? 'FALTOU' : 'PRESENTE';
+        const comando = a.situacaoReserva === 'CANCELADA' && a.frequenciaAssistencial === 'NAO_REGISTRADA'
+            ? this.tipoRegularizacao === 'RECUPERAR'
+                ? this.agendamentoService.recuperarReserva(a.id, a.version, justificativa)
+                : this.agendamentoService.regularizarCancelamento(a.id, this.tipoRegularizacao, a.version, justificativa)
+            : this.agendamentoService.corrigirFrequencia(a.id, destino, a.version, justificativa);
+        this.atualizandoId = a.id;
+        comando.subscribe({
+            next: () => {
+                this.correcao = undefined;
+                this.atualizandoId = null;
+                this.carregarAgenda(true);
+            },
+            error: (erro: HttpErrorResponse) => {
+                this.atualizandoId = null;
+                const resultado = interpretarErroHttp(erro, { escrita: true, padrao: 'Não foi possível atualizar a frequência.' });
+                this.erroGeral = resultado.mensagem;
+                this.cdr.markForCheck();
+                if (resultado.tipo === 'STALE_VERSION' || erro.status === 0 || erro.status >= 500) {
+                    this.revisaoDesatualizada = true;
+                    this.agendaRecarregada = false;
+                }
+            },
+        });
+    }
     remarcar(a: AgendamentoDTO): void {
+        if (this.acoesBloqueadas || !this.podeRemarcar(a)) return;
         this.router.navigate(['/agenda/novo'], {
             queryParams: {
                 agendamentoOriginalId: a.id
@@ -400,6 +515,7 @@ export class Agenda implements OnInit, OnDestroy {
     }
 
     private marcarStatus(a: AgendamentoDTO, novoStatus: string): void {
+        if (this.acoesBloqueadas) return;
         this.atualizandoId = a.id;
         this.erroGeral = null;
         this.menuAbertoId = null;
@@ -408,16 +524,17 @@ export class Agenda implements OnInit, OnDestroy {
                 const i = this.agendamentos.findIndex((x) => x.id === atualizado.id);
                 if (i !== -1) this.agendamentos[i] = atualizado;
                 this.atualizandoId = null;
+                this.cdr.markForCheck();
             },
             error: (erro: HttpErrorResponse) => {
                 this.atualizandoId = null;
-                if (erro.status === 409) {
-                    this.erroGeral = 'Este agendamento foi alterado por outra pessoa. A agenda foi atualizada — confira antes de tentar novamente.';
-                    this.carregarAgenda(true);
-                    return;
+                const resultado = interpretarErroHttp(erro, { escrita: true, padrao: 'Não foi possível atualizar o status do agendamento.' });
+                this.erroGeral = resultado.mensagem;
+                if (resultado.tipo === 'STALE_VERSION' || erro.status === 0 || erro.status >= 500) {
+                    this.agendaRecarregada = false;
+                    if (this.correcao) this.revisaoDesatualizada = true;
                 }
-                const standardError = erro.error as StandardError | undefined;
-                this.erroGeral = standardError?.message ?? 'Não foi possível atualizar o status do agendamento.';
+                this.cdr.markForCheck();
             }
         });
     }
@@ -434,7 +551,7 @@ export class Agenda implements OnInit, OnDestroy {
     descricaoSituacao(s: string): string | null {
         return this.statusUi[s]?.descricao ?? null;
     }
-    labelTipoAcompanhamento(v: string): string {
+    labelTipoAcompanhamento(v: string | null): string {
         return v?.replaceAll('_', ' ').toLowerCase().replace(/\b\w/g, (l) => l.toUpperCase()) ?? '-';
     }
     formatarHora(h: string): string {

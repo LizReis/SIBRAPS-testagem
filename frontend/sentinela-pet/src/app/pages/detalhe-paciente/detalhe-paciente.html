@@ -1,4 +1,4 @@
-<main class="page" *ngIf="detalhe as d">
+<main class="page" *ngIf="detalhe as d" [attr.inert]="modal || acaoAdministrativa ? '' : null">
   <div *ngIf="sucesso" class="feedback-toast success" role="status">
     <span>✓</span>
     {{ sucesso }}
@@ -9,31 +9,36 @@
   <header class="patient-head">
     <div class="identity"><span class="avatar">{{iniciais()}}</span>
       <div>
-        <h1>{{p?.nome}} <span class="status">{{label(p?.statusPaciente)}}</span></h1>
-        <p>{{idade()}} anos • Acompanhamento {{label(p?.tipoAcompanhamento)}} • {{p?.usfReferencia?.nomeUsf || 'Unidade
-          não informada'}}</p>
+        <h1>{{p?.nome}}</h1>
+        <p>{{idade()}} anos</p>
       </div>
     </div>
     <div class="head-actions"><a routerLink="/pacientes">Voltar</a><a *ngIf="podeEditar"
-        [routerLink]="['/pacientes/editar',id]" class="primary">Editar dados</a><button *ngIf="ativo&&podeGerenciar"
-        class="danger" (click)="modal='encerrar'">Encerrar acompanhamento</button></div>
+        [routerLink]="['/pacientes/editar',id]" class="primary">Editar cadastro compartilhado</a><button *ngIf="ativo&&podeGerenciar"
+        class="danger" [disabled]="salvando || vinculoDesatualizado" (click)="erroModal = ''; motivo = ''; descricao = ''; modal = 'encerrar'">Encerrar acompanhamento</button>
+      <button *ngIf="ativo && podeAdministrar" (click)="abrirAcaoAdministrativa('configurar')">Configurar acompanhamento</button>
+      <button *ngIf="ativo && podeAdministrar" (click)="abrirAcaoAdministrativa('inativar')">Inativar vínculo</button>
+      <button *ngIf="p?.statusPaciente && !ativo && podeAdministrar" (click)="abrirAcaoAdministrativa('reativar')">Reativar vínculo</button>
+    </div>
   </header>
-  <section class="summary">
+  <h2>Acompanhamento na unidade</h2>
+  <section class="summary" aria-label="Indicadores do vínculo">
     <div><small>CLASSIFICAÇÃO ATUAL</small><b
-        [class]="d.classificacaoRisco.toLowerCase()">{{label(d.classificacaoRisco)}}</b></div>
-    <div><small>FALTAS</small><b>{{p?.countFaltas}}</b></div>
-    <div><small>ÚLTIMA PRESENÇA</small><b>{{data(p?.dataUltimaPresenca)}}</b></div>
+        [class]="(d.classificacaoRisco?.toLowerCase() ?? 'unknown')">{{label(d.classificacaoRisco)}}</b></div>
+    <div><small>FALTAS</small><b>{{p?.countFaltas ?? 'Não confirmado'}}</b></div>
+    <div><small>ÚLTIMA PRESENÇA</small><b>{{p?.indicadoresLocais?.ultimaPresencaConclusiva === false ? 'Não confirmada' : (p?.indicadoresLocais?.ultimaPresencaConclusiva === true && !p?.dataUltimaPresenca ? 'Nenhuma presença comprovada' : data(p?.dataUltimaPresenca))}}</b></div>
     <div><small>PRÓXIMO ATENDIMENTO</small><b>{{d.proximoAgendamento ? (d.proximoAgendamento.data|date:'dd/MM')+' •
         '+d.proximoAgendamento.hora.slice(0,5) : 'Nenhum agendamento'}}</b></div>
     <div><small>ATENÇÃO NECESSÁRIA</small><b>{{d.atencaoNecessaria}}</b></div>
   </section>
   <nav class="tabs"><a aria-current="page">Visão geral</a><a
       [routerLink]="['/pacientes/detalhes',id,'historico']">Histórico</a><a
-      [routerLink]="['/pacientes/detalhes',id,'agendamentos']">Agendamentos</a></nav>
+      [routerLink]="['/pacientes/detalhes',id,'agendamentos']">Agendamentos</a><a *ngIf="podeGerenciar && p?.local as local"
+      [routerLink]="['/pacientes/detalhes',id,'revisoes',local.vinculo]">Revisões clínicas</a></nav>
   <div class="columns">
     <div>
       <section class="card">
-        <h2>Dados pessoais</h2>
+        <h2>Dados cadastrais compartilhados</h2>
         <dl>
           <div>
             <dt>Nome completo</dt>
@@ -62,7 +67,7 @@
         </dl>
       </section>
       <section class="card">
-        <h2>Documentos e vínculo</h2>
+        <h2>Documentos e contato</h2>
         <dl>
           <div>
             <dt>CPF</dt>
@@ -77,20 +82,12 @@
             <dd>{{p?.telefone}}</dd>
           </div>
           <div>
-            <dt>Unidade</dt>
+            <dt>USF de referência cadastral</dt>
             <dd>{{p?.usfReferencia?.nomeUsf}}</dd>
           </div>
           <div>
             <dt>CAPS de referência</dt>
             <dd>{{label(p?.capsReferencia)}}</dd>
-          </div>
-          <div>
-            <dt>Tipo de acompanhamento</dt>
-            <dd>{{label(p?.tipoAcompanhamento)}}</dd>
-          </div>
-          <div>
-            <dt>Profissional de referência</dt>
-            <dd>{{p?.profissionalReferencia?.nome || 'Não informado'}}</dd>
           </div>
         </dl>
       </section>
@@ -127,19 +124,26 @@
     </div>
     <aside>
       <section class="card attention">
-        <h2>Situação do acompanhamento</h2>
-        <h3 [class.regular]="ativo && d.classificacaoRisco === 'VERDE'"
-          [class.alerta]="!(ativo && d.classificacaoRisco === 'VERDE')">{{d.atencaoNecessaria}}</h3>
+        <h2>Situação do acompanhamento local</h2>
+        <dl>
+          <div><dt>Unidade do vínculo</dt><dd>{{ p?.unidade || 'Não confirmada' }}</dd></div>
+          <div><dt>Vínculo assistencial</dt><dd>{{ p?.local ? 'Vínculo desta unidade' : 'Não confirmado' }}</dd></div>
+          <div><dt>Estado clínico</dt><dd>{{ p?.statusPaciente ? label(p?.statusPaciente) : 'Não confirmado' }}</dd></div>
+          <div><dt>Modalidade</dt><dd>{{ p?.tipoAcompanhamento ? label(p?.tipoAcompanhamento) : 'Não confirmada' }}</dd></div>
+          <div><dt>Profissional de referência</dt><dd>{{ d.referenciaInconclusiva ? 'Referência não confirmada' : (p?.profissionalReferencia?.nome || 'Não informado') }}</dd></div>
+        </dl>
+        <p *ngIf="p?.indicadoresLocais?.revisaoNecessaria">Indicadores requerem conferência.</p>
+        <h3 [class.regular]="ativo && d.classificacaoRisco === 'VERDE' && !p?.indicadoresLocais?.revisaoNecessaria"
+          [class.alerta]="!(ativo && d.classificacaoRisco === 'VERDE' && !p?.indicadoresLocais?.revisaoNecessaria)">{{d.atencaoNecessaria}}</h3>
         <p>{{d.classificacaoRisco==='VERMELHO'?'Faltas recorrentes ou ausência conforme critérios do
-          sistema.':d.classificacaoRisco==='AMARELO'?'Acompanhe presença e próximos atendimentos.':'Sem alerta de busca
-          ativa no momento.'}}</p><button *ngIf="ativo&&d.classificacaoRisco==='VERMELHO'&&podeGerenciar"
-          class="primary" (click)="abrirBuscaAtiva()">
+          sistema.':d.classificacaoRisco==='AMARELO'?'Acompanhe presença e próximos atendimentos.':!d.classificacaoRisco ? 'Classificação inconclusiva.' : (ativo && d.classificacaoRisco === 'VERDE' && !p?.indicadoresLocais?.revisaoNecessaria ? 'Sem alerta de busca ativa no momento.' : 'Consulte a situação do acompanhamento e os indicadores locais.')}}</p><button *ngIf="ativo&&d.classificacaoRisco==='VERMELHO'&&podeGerenciar"
+          [disabled]="!podeRegistrarBusca" class="primary" (click)="abrirBuscaAtiva()">
           Registrar busca ativa
         </button>
       </section>
       <section class="card quick">
         <h2>Ações rápidas</h2><a [routerLink]="['/pacientes/detalhes',id,'historico']">Ver histórico completo</a><a
-          routerLink="/agenda/novo" [queryParams]="{pacienteId:id}">Novo agendamento</a><a *ngIf="podeEditar"
+          *ngIf="podeAgendar" routerLink="/agenda/novo" [queryParams]="{pacienteId:id}">Novo agendamento</a><a *ngIf="podeEditar"
           [routerLink]="['/pacientes/editar',id]">Atualizar contato</a>
       </section>
     </aside>
@@ -147,15 +151,17 @@
 </main>
 <p class="loading" aria-live="polite" *ngIf="carregando">Carregando paciente…</p>
 <p class="error" role="alert" *ngIf="erro">{{erro}}</p>
-<div class="backdrop" *ngIf="modal" role="dialog" aria-modal="true">
+<button type="button" *ngIf="erro && id && !vinculoDesatualizado" (click)="carregar()">Tentar consultar novamente</button>
+<button type="button" *ngIf="vinculoDesatualizado && !modal && !acaoAdministrativa" (click)="carregar()">Atualizar vínculo</button>
+<div class="backdrop" *ngIf="modal" role="dialog" aria-modal="true" aria-labelledby="titulo-confirmacao-paciente">
   <section class="modal">
-    <h2>{{modal==='encerrar'?'Encerrar acompanhamento':'Registrar busca ativa'}}</h2><ng-container
+    <h2 id="titulo-confirmacao-paciente">{{modal==='encerrar'?'Encerrar acompanhamento':'Registrar busca ativa'}}</h2><ng-container
       *ngIf="modal==='encerrar'"><label>Motivo do encerramento<select [(ngModel)]="motivo">
           <option value="">Selecione</option>
           <option value="ALTA_TERAPEUTICA">Alta terapêutica</option>
           <option value="TRANSFERENCIA_OUTRA_UNIDADE">Transferência para outra unidade</option>
           <option value="ABANDONO_TRATAMENTO">Abandono de tratamento</option>
-          <option value="OBITO">Óbito</option>
+          <option *ngIf="!contratoExperimental" value="OBITO">Óbito</option>
           <option value="OUTRO">Outro</option>
         </select></label></ng-container><label *ngIf="modal==='busca'||motivo==='OUTRO'">
       Descrição do registro
@@ -164,10 +170,11 @@
   </textarea>
     </label>
 
-    <p *ngIf="modal === 'busca' && erroModal" class="modal-error" role="alert">
+    <p *ngIf="vinculoDesatualizado">Feche a confirmação e atualize o vínculo antes de decidir novamente.</p>
+    <p *ngIf="erroModal" class="modal-error" role="alert">
       {{ erroModal }}
     </p>
-    <div><button (click)="modal=''">Cancelar</button><button class="danger" [disabled]="salvando"
+    <div><button type="button" [disabled]="salvando" (click)="modal=''">Cancelar</button><button class="danger" [disabled]="salvando || vinculoDesatualizado"
         (click)="modal==='encerrar'?encerrar():registrar()">
 
         {{
@@ -178,5 +185,40 @@
         : 'Registrar'
         }}
       </button></div>
+  </section>
+</div>
+
+<div class="backdrop" *ngIf="acaoAdministrativa" role="dialog" aria-modal="true" aria-labelledby="acao-vinculo">
+  <section class="modal">
+    <h2 id="acao-vinculo">{{ acaoAdministrativa === 'configurar' ? 'Configurar acompanhamento' :
+      acaoAdministrativa === 'reativar' ? 'Reativar vínculo' : 'Inativar vínculo' }}</h2>
+    <ng-container *ngIf="acaoAdministrativa === 'configurar'">
+      <label>Modalidade
+        <select [(ngModel)]="modalidade">
+          <option value="">Selecione</option>
+          <option value="INDIVIDUAL">Individual</option>
+          <option value="GRUPO_TERAPEUTICO">Grupo terapêutico</option>
+          <option value="AMBOS">Ambos</option>
+        </select>
+      </label>
+      <label>Profissional de referência
+        <select [(ngModel)]="referencia" [disabled]="!referenciasDisponiveis">
+          <option [ngValue]="undefined" disabled>Selecione uma referência</option>
+          <option [ngValue]="null">Sem referência</option>
+          <option *ngFor="let profissional of referencias" [ngValue]="profissional.idPublico">{{ profissional.nome }}</option>
+        </select>
+      </label>
+    </ng-container>
+    <label *ngIf="acaoAdministrativa === 'reativar'">Motivo da reativação
+      <textarea [(ngModel)]="motivoReativacao" maxlength="2000" rows="3"></textarea>
+    </label>
+    <p *ngIf="acaoAdministrativa === 'inativar'">Confirme a inativação do acompanhamento nesta unidade.</p>
+    <p *ngIf="vinculoDesatualizado">Feche a confirmação e atualize o vínculo antes de decidir novamente.</p>
+    <p *ngIf="erroModal" class="modal-error" role="alert">{{ erroModal }}</p>
+    <div>
+      <button type="button" (click)="acaoAdministrativa=''" [disabled]="salvando">Cancelar</button>
+      <button type="button" class="primary" [disabled]="salvando || vinculoDesatualizado || (acaoAdministrativa === 'configurar' && (!referenciasDisponiveis || referencia === undefined || !modalidade))"
+        (click)="salvarAcaoAdministrativa()">Confirmar</button>
+    </div>
   </section>
 </div>

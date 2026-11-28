@@ -1,6 +1,8 @@
+import { UsuarioLogadoService } from "../../services/usuario-logado-service";
+import { interpretarErroHttp } from '../../services/erro-http';
 import { CommonModule } from "@angular/common";
 import { HttpErrorResponse } from "@angular/common/http";
-import { Component, OnDestroy, OnInit, inject } from "@angular/core";
+import { ChangeDetectorRef, Component, OnDestroy, OnInit, inject } from "@angular/core";
 import { FormBuilder, ReactiveFormsModule, Validators } from "@angular/forms";
 import { ActivatedRoute, Router, RouterLink } from "@angular/router";
 import {
@@ -9,6 +11,7 @@ import {
   debounceTime,
   distinctUntilChanged,
   finalize,
+  forkJoin,
   map,
   of,
   switchMap,
@@ -20,7 +23,7 @@ import {
   RecorrenciaGrupo,
 } from "../../services/grupo-terapeutico-service";
 import {
-  PacientePayload,
+  PacienteSelecao,
   PacienteService,
 } from "../../services/paciente/paciente-service";
 import {
@@ -36,6 +39,7 @@ import {
   styleUrl: "./agendar-grupo-terapeutico.css",
 })
 export class AgendarGrupoTerapeutico implements OnInit, OnDestroy {
+  private readonly cdr = inject(ChangeDetectorRef);
   private readonly fb = inject(FormBuilder);
 
   readonly recorrencias: { valor: RecorrenciaGrupo; label: string }[] = [
@@ -57,9 +61,9 @@ export class AgendarGrupoTerapeutico implements OnInit, OnDestroy {
   });
 
   profissionais: ProfissionalPayload[] = [];
-  participantes: PacientePayload[] = [];
-  resultados: PacientePayload[] = [];
-  pacienteSelecionado: PacientePayload | null = null;
+  participantes: PacienteSelecao[] = [];
+  resultados: PacienteSelecao[] = [];
+  pacienteSelecionado: PacienteSelecao | null = null;
   termoPesquisa = "";
   buscando = false;
   pesquisaRealizada = false;
@@ -69,6 +73,13 @@ export class AgendarGrupoTerapeutico implements OnInit, OnDestroy {
   modoEdicao = false;
   grupoId: number | null = null;
   grupoVersion = 0;
+  grupoCarregado = false;
+  grupoDesatualizado = false;
+  private readonly usuario = inject(UsuarioLogadoService);
+  coordenadorAtual?: string;
+  get transferindoCoordenacao(): boolean {
+    return !!this.coordenadorAtual && this.form.controls.coordenadorId.value !== this.coordenadorAtual;
+  }
   grupoIniciado = false;
 
   private readonly pesquisa$ = new Subject<string>();
@@ -145,7 +156,7 @@ export class AgendarGrupoTerapeutico implements OnInit, OnDestroy {
     this.pesquisa$.next(termo);
   }
 
-  selecionarPaciente(p: PacientePayload): void {
+  selecionarPaciente(p: PacienteSelecao): void {
     this.pacienteSelecionado = p;
     this.termoPesquisa = p.nome;
     this.resultados = [];
@@ -181,6 +192,7 @@ export class AgendarGrupoTerapeutico implements OnInit, OnDestroy {
   }
 
   submit(): void {
+    if (this.enviando || (this.modoEdicao && (!this.grupoCarregado || this.grupoDesatualizado))) return;
     this.erroGeral = "";
     this.validarPeriodoRecorrencia();
     this.form.markAllAsTouched();
@@ -216,7 +228,7 @@ export class AgendarGrupoTerapeutico implements OnInit, OnDestroy {
       horario: payload.horario, version: this.grupoVersion,
     }) : this.grupos.criar(payload);
     request$
-      .pipe(finalize(() => (this.enviando = false)))
+      .pipe(finalize(() => { this.enviando = false; this.cdr.markForCheck(); }))
       .subscribe({
         next: () => {
           const sessao = this.route.snapshot.queryParamMap.get('sessao');
@@ -228,13 +240,33 @@ export class AgendarGrupoTerapeutico implements OnInit, OnDestroy {
       });
   }
 
-  private carregarGrupo(): void {
-    this.grupos.buscarGrupo(this.grupoId!).subscribe({ next: g => {
-      this.grupoVersion = g.version; this.grupoIniciado = g.iniciado;
-      this.form.patchValue({ tema: g.tema, coordenadorId: g.coordenadorId, dataPrimeiraSessao: g.dataPrimeiraSessao,
-        horario: g.horarioPadrao.slice(0,5), recorrencia: g.recorrencia, dataFimRecorrencia: g.dataFimRecorrencia ?? '' });
-      if (g.iniciado) ['dataPrimeiraSessao','horario','recorrencia','dataFimRecorrencia'].forEach(c => this.form.get(c)?.disable());
-    }, error: e => this.tratarErro(e) });
+  carregarGrupo(): void {
+    if (!this.grupoId || this.enviando) return;
+    this.grupoCarregado = false;
+    forkJoin({ grupo: this.grupos.buscarGrupo(this.grupoId), usuario: this.usuario.obterUsuarioLogado() }).subscribe({
+      next: ({ grupo, usuario }) => {
+        if (usuario.tipoUsuario === 'PROFISSIONAL' && usuario.idPublico !== grupo.coordenadorId) {
+          this.erroGeral = 'Você não tem permissão para editar este grupo.';
+          this.cdr.markForCheck();
+          return;
+        }
+        this.coordenadorAtual = grupo.coordenadorId;
+        this.grupoVersion = grupo.version;
+        this.grupoIniciado = grupo.iniciado;
+        this.form.patchValue({
+          tema: grupo.tema, coordenadorId: grupo.coordenadorId, dataPrimeiraSessao: grupo.dataPrimeiraSessao,
+          horario: grupo.horarioPadrao.slice(0, 5), recorrencia: grupo.recorrencia, dataFimRecorrencia: grupo.dataFimRecorrencia ?? '',
+        });
+        if (grupo.iniciado) {
+          ['dataPrimeiraSessao', 'horario', 'recorrencia', 'dataFimRecorrencia'].forEach(c => this.form.get(c)?.disable());
+        }
+        this.grupoCarregado = true;
+        this.grupoDesatualizado = false;
+        this.erroGeral = '';
+        this.cdr.markForCheck();
+      },
+      error: e => this.tratarErro(e, false),
+    });
   }
 
   private configurarRecorrencia(): void {
@@ -291,9 +323,8 @@ export class AgendarGrupoTerapeutico implements OnInit, OnDestroy {
 
   private carregarProfissionais(): void {
     this.profissionaisService.listarParaSelecao().subscribe({
-      next: (p) => (this.profissionais = p),
-      error: () =>
-        (this.erroGeral = "Não foi possível carregar os coordenadores."),
+      next: (p) => { this.profissionais = p; this.cdr.markForCheck(); },
+      error: () => { this.erroGeral = "Não foi possível carregar os coordenadores."; this.cdr.markForCheck(); },
     });
   }
 
@@ -312,7 +343,7 @@ export class AgendarGrupoTerapeutico implements OnInit, OnDestroy {
           ) {
             this.buscando = false;
             this.pesquisaRealizada = false;
-            return of<PacientePayload[]>([]);
+            return of<PacienteSelecao[]>([]);
           }
           this.buscando = true;
           this.pesquisaRealizada = false;
@@ -322,30 +353,26 @@ export class AgendarGrupoTerapeutico implements OnInit, OnDestroy {
             ? this.pacientes.buscarPorCpf(digitos).pipe(map((p) => [p]))
             : this.pacientes.buscarPorCns(digitos).pipe(map((p) => [p]));
           return req.pipe(
-            catchError(() => of<PacientePayload[]>([])),
+            catchError(() => of<PacienteSelecao[]>([])),
             finalize(() => {
               this.buscando = false;
               this.pesquisaRealizada = true;
+              this.cdr.markForCheck();
             })
           );
         }),
         takeUntil(this.destroy$)
       )
-      .subscribe((r) => (this.resultados = r));
+      .subscribe((r) => { this.resultados = r; this.cdr.markForCheck(); });
   }
 
-  private tratarErro(e: HttpErrorResponse): void {
-    const mensagens: Record<number, string> = {
-      400: "Há dados inválidos no formulário.",
-      403: "Você não possui permissão para agendar este grupo.",
-      404: "Coordenador ou paciente não encontrado.",
-      409: "Um participante já está inscrito em outro grupo na mesma data e horário.",
-      422: "Não foi possível validar os dados informados.",
-    };
-    this.erroGeral =
-      e.error?.message ||
-      mensagens[e.status] ||
-      "Não foi possível agendar o grupo. Tente novamente.";
+  private tratarErro(e: HttpErrorResponse, escrita = true): void {
+    const resultado = interpretarErroHttp(e, { escrita, padrao: 'Não foi possível concluir a operação do grupo.' });
+    this.erroGeral = resultado.mensagem;
+    if (escrita && this.modoEdicao && (resultado.tipo === 'STALE_VERSION' || e.status === 0 || e.status >= 500)) {
+      this.grupoDesatualizado = true;
+    }
+    this.cdr.markForCheck();
   }
 
   private formatarData(data: string): string {
@@ -361,7 +388,7 @@ export class AgendarGrupoTerapeutico implements OnInit, OnDestroy {
     )}-${String(d.getDate()).padStart(2, "0")}`;
   }
 
-  documento(p: PacientePayload): string {
+  documento(p: PacienteSelecao): string {
     const cpf = (p.cpf || "").replace(/\D/g, "");
     if (cpf.length === 11)
       return `CPF •••.${cpf.slice(3, 6)}.${cpf.slice(6, 9)}-••`;
