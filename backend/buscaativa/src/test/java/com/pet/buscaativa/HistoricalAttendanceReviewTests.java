@@ -32,7 +32,7 @@ class HistoricalAttendanceReviewTests extends AgendaIntegritySupport {
     }
 
     private Agendamento historical(SituacaoAtendimento targetStatus) {
-        date = LocalDate.now().minusDays(10);
+        date = LocalDate.now(agendaClock).minusDays(10);
         return tx(() -> {
             var weekly = new Disponibilidade(); weekly.setUsuario(professional);
             weekly.setDiaDaSemana(date.getDayOfWeek()); weekly.setTurno(TurnoEnum.MANHA); weekly.setCapacidade(10);
@@ -175,8 +175,8 @@ class HistoricalAttendanceReviewTests extends AgendaIntegritySupport {
     }
 
     private Long rescheduleAfterAbsence() {
-        var original = tx(() -> seed(patient, professional, SituacaoAtendimento.FALTOU, LocalDate.now().minusDays(1), "08:00"));
-        date = LocalDate.now();
+        var original = tx(() -> seed(patient, professional, SituacaoAtendimento.FALTOU, LocalDate.now(agendaClock).minusDays(1), "08:00"));
+        date = LocalDate.now(agendaClock);
         tx(() -> { capacity(colleague, date, TurnoEnum.MANHA, 10); return null; });
         var replacement = service.save(dto(patient, colleague, "08:30", TurnoEnum.MANHA, original.getId()));
         assertTrue(appointment(replacement.id()).isRemarcacaoAposFalta());

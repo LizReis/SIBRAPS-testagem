@@ -14,6 +14,7 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
+import org.springframework.context.annotation.Profile;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 import com.pet.buscaativa.entities.Disponibilidade;
@@ -52,7 +53,7 @@ public final class ValidacaoManualOperacional {
         if (ci) builder.sources(InfraestruturaCi.class);
         var app = builder.run(
                 "--spring.config.location=file:src/main/resources/application.properties",
-                "--spring.profiles.active=validacao-manual",
+                "--spring.profiles.active=" + (ci ? "validacao-manual,validacao-manual-ci" : "validacao-manual"),
                 "--spring.profiles.include=",
                 "--spring.devtools.restart.enabled=false",
                 "--server.address=127.0.0.1", "--server.port=8080",
@@ -106,6 +107,7 @@ public final class ValidacaoManualOperacional {
     }
 
     @TestConfiguration(proxyBeanMethods = false)
+    @Profile("validacao-manual-ci")
     static class InfraestruturaCi {
         @Bean
         @Primary

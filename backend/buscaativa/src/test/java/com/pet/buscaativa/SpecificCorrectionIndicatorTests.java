@@ -17,7 +17,7 @@ import com.pet.buscaativa.services.*;
 class SpecificCorrectionIndicatorTests extends FrequencyCorrectionTestSupport {
     @Autowired GrupoTerapeuticoService groupService;
     @Autowired SessaoGrupoRepository sessions;
-    @BeforeEach void offerToday(){date=LocalDate.now();tx(()->{capacity(professional,date,TurnoEnum.MANHA,10);return null;});}
+    @BeforeEach void offerToday(){date=LocalDate.now(agendaClock);tx(()->{capacity(professional,date,TurnoEnum.MANHA,10);return null;});}
     private Agendamento reservation(LocalDate day,String time){return tx(()->seed(patient,professional,SituacaoAtendimento.AGENDADO,day,time));}
     private void initial(Agendamento a,String state) throws Exception {var r=mvc.perform(patch("/api/agendamentos/"+a.getId()+"/status").param("novoStatus",state).header("Authorization","Bearer "+tokens.gerarToken(professional))).andReturn().getResponse();assertEquals(200,businessStatus(r),r.getContentAsString());}
     private Agendamento reschedule(Agendamento source,String time) throws Exception {var request=new AgendamentoDTO(null,professional.getIdPublico(),null,patient.getIdPublico(),null,null,date,TurnoEnum.MANHA,LocalTime.parse(time),SituacaoAtendimento.REMARCADO,source.getId(),null);var r=mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/api/agendamentos").header("Authorization","Bearer "+tokens.gerarToken(admin)).contentType("application/json").content(json.writeValueAsString(request))).andReturn().getResponse();assertEquals(201,r.getStatus(),r.getContentAsString());return appointment(json.readTree(r.getContentAsString()).get("id").asLong());}

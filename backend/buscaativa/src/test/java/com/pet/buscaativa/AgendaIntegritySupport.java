@@ -3,6 +3,7 @@ package com.pet.buscaativa;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 
+import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
@@ -40,6 +41,7 @@ import tools.jackson.databind.ObjectMapper;
 @org.springframework.context.annotation.Import(ClosedDayAgendaClock.class)
 abstract class AgendaIntegritySupport extends SecurityTestSupport {
     @MockitoBean SusApiAdapter susApi;
+    @Autowired Clock agendaClock;
     @Autowired UsuarioRepository users;
     @Autowired PacienteRepository patients;
     @Autowired AgendamentoRepository appointments;
@@ -61,7 +63,7 @@ abstract class AgendaIntegritySupport extends SecurityTestSupport {
 
     @BeforeEach
     void prepareAgenda() {
-        date = LocalDate.now().plusDays(30);
+        date = LocalDate.now(agendaClock).plusDays(30);
         tx(() -> {
             admin = user(TipoUsuario.ADMINISTRADOR, UnidadeAtuacao.CAPS_AD);
             professional = user(TipoUsuario.PROFISSIONAL, UnidadeAtuacao.CAPS_AD);
