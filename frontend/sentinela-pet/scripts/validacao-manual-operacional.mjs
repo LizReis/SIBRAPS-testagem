@@ -86,7 +86,7 @@ async function login(perfil, grupo) {
 
 try {
   await mkdir(output, { recursive: true });
-  let profissional, recepcao, admin, cadastro;
+  let profissional, recepcao, admin, cadastro, grupo;
   await fase('login dos três perfis e símbolo oficial renderizado', async () => {
     profissional = await login('PROFISSIONAL', 'a');
     recepcao = await login('RECEPCAO', 'b');
@@ -223,8 +223,22 @@ try {
     assert.equal(await painel.locator('.audit-item').count(), 0);
     await painel.getByRole('link', { name: 'Ver auditoria' }).click();
     await p.getByRole('heading', { name: 'Auditoria', exact: true }).waitFor();
-    await p.locator('.audit-item summary').first().click();
-    await p.getByText('Identificador do evento', { exact: true }).first().waitFor();
+    const trilha = await admin.consulta('/api/auditoria/busca-ativa');
+    const evento = trilha.content.find(item => item.tipoEvento === 'CONSULTA_LISTA_BUSCA_ATIVA');
+    assert(evento?.nomeAutor);
+    assert.equal(evento.nomeUnidade, 'USF sintética A');
+    const consulta = p.locator('.audit-item').filter({ hasText: 'Consulta de alertas' }).first();
+    await consulta.locator(':scope > summary').click();
+    await consulta.getByText(evento.nomeAutor, { exact: true }).waitFor();
+    await consulta.getByText(evento.nomeUnidade, { exact: true }).waitFor();
+    await consulta.getByText('Lista de alertas da unidade', { exact: true }).waitFor();
+    const tecnico = consulta.locator('.audit-technical');
+    assert(!(await tecnico.getByText(evento.id, { exact: true }).isVisible()));
+    await tecnico.locator('summary').click();
+    await tecnico.getByText(evento.id, { exact: true }).waitFor();
+    await tecnico.getByText(evento.unidade, { exact: true }).waitFor();
+    await tecnico.locator('summary').click();
+    await p.screenshot({ path: resolve(output, 'auditoria-desktop.png'), animations: 'disabled' });
     await p.setViewportSize({ width: 390, height: 844 });
     await p.waitForFunction(() => document.querySelector('.menu-button')?.getAttribute('aria-expanded') === 'false');
     assert(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
@@ -252,7 +266,7 @@ try {
     await p.screenshot({ path: resolve(output, 'acompanhamento-390px.png'), animations: 'disabled' });
     await Promise.all([resposta(p, 'PATCH', '/api/pacientes/' + cadastro.paciente + '/vinculos/' + cadastro.vinculo + '/acompanhamento', 200), salvar.click()]);
 
-    const grupo = await admin.consulta('/api/grupos', 200, {
+    grupo = await admin.consulta('/api/grupos', 200, {
       tema: 'Grupo sintético de organização visual', coordenadorId: profissional.me.idPublico, recorrencia: 'UNICA',
       dataPrimeiraSessao: '2026-11-25', horario: '10:00', participantesIds: [cadastro.paciente],
     });
@@ -276,6 +290,107 @@ try {
     assert.equal((await admin.consulta('/api/grupos/' + grupo.grupo)).recorrencia, 'UNICA');
     const extras = await admin.consulta('/api/grupos/sessoes?dataInicio=2026-11-26&dataFim=2026-11-26');
     assert(extras.some(extra => extra.grupoId === grupo.grupo && extra.dataSessao === '2026-11-26'));
+  });
+
+  await fase('relatórios nas duas abas e menu lateral em alturas diferentes', async () => {
+    const p = admin.page;
+    const sidebar = p.locator('.sidebar');
+    await p.setViewportSize({ width: 1280, height: 720 });
+    const [busca] = await Promise.all([resposta(p, 'GET', '/api/relatorios/busca-ativa', 200), p.goto(base + '/relatorios')]);
+    const conferirPeriodo = async (r, largura) => {
+      const periodo = p.locator('.periodo-consultado');
+      await periodo.waitFor();
+      assert.equal((await periodo.textContent()).trim(), 'Período consultado: ' + (await r.json()).periodo);
+      assert(await periodo.evaluate(el => {
+        const estilo = getComputedStyle(el);
+        const pai = el.parentElement.getBoundingClientRect();
+        const caixa = el.getBoundingClientRect();
+        return parseFloat(estilo.paddingInlineStart) >= 10 && caixa.left - pai.left >= 12 && pai.right - caixa.right >= 12;
+      }));
+      assert(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      await p.screenshot({ path: resolve(output, 'relatorios-' + largura + '.png'), animations: 'disabled' });
+    };
+    await conferirPeriodo(busca, '1280');
+    assert(await sidebar.evaluate(el => el.scrollHeight <= el.clientHeight + 1));
+    await p.setViewportSize({ width: 390, height: 844 });
+    const [frequencia] = await Promise.all([resposta(p, 'GET', '/api/relatorios/frequencia-grupos', 200),
+      p.getByRole('tab', { name: 'Frequência de grupo' }).click()]);
+    await conferirPeriodo(frequencia, '390');
+    await p.setViewportSize({ width: 390, height: 520 });
+    await p.locator('.menu-button').click();
+    await p.waitForFunction(() => document.querySelector('.menu-button')?.getAttribute('aria-expanded') === 'true');
+    const sair = sidebar.getByRole('button', { name: 'Sair', exact: true });
+    await sair.focus();
+    assert(await sidebar.evaluate(el => el.scrollHeight > el.clientHeight && el.scrollTop > 0 && getComputedStyle(el).scrollbarWidth === 'thin'));
+    await p.screenshot({ path: resolve(output, 'menu-390x520.png'), animations: 'disabled' });
+  });
+  await fase('participação no histórico em desktop e celular', async () => {
+    const p = admin.page;
+    const rota = '/pacientes/detalhes/' + cadastro.paciente + '/historico';
+    const prontuario = await admin.consulta('/api/pacientes/' + cadastro.paciente + '/prontuario');
+    const participacao = prontuario.sessoes.find(item => item.grupo === grupo.grupo);
+    assert(participacao, 'A sessão com inscrição deve constar no prontuário local.');
+    await p.setViewportSize({ width: 1280, height: 800 });
+    await p.goto(base + rota);
+    const painel = p.getByRole('region', { name: 'Participações em grupos terapêuticos' });
+    const cartao = painel.getByRole('listitem').filter({ hasText: participacao.tema });
+    await cartao.getByRole('heading', { name: participacao.tema }).waitFor();
+    const texto = await cartao.textContent();
+    assert.match(texto, /25\/11\/2026/);
+    assert.match(texto, /10:00/);
+    assert.match(texto, /Agendada|Programada/);
+    assert.match(texto, /Sem frequência confirmada/);
+    assert(await painel.evaluate(el => el.previousElementSibling?.getAttribute('aria-labelledby') === 'timeline-titulo'));
+    for (const largura of [1280, 390]) {
+      await p.setViewportSize({ width: largura, height: 800 });
+      assert(await painel.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+      await painel.screenshot({ path: resolve(output, 'historico-grupos-' + largura + '.png'), animations: 'disabled' });
+    }
+  });
+  await fase('inativação com motivo válido, persistência e reativação', async () => {
+    const p = admin.page;
+    const detalhe = '/pacientes/detalhes/' + cadastro.paciente;
+    const comando = '/api/pacientes/' + cadastro.paciente + '/vinculos/' + cadastro.vinculo;
+    await p.goto(base + detalhe + '?vinculo=' + cadastro.vinculo);
+    const abrir = p.getByRole('button', { name: 'Inativar vínculo', exact: true });
+    await abrir.press('Enter');
+    const modal = p.getByRole('dialog', { name: 'Inativar vínculo' });
+    const motivo = modal.getByLabel('Motivo da inativação');
+    const confirmar = modal.getByRole('button', { name: 'Confirmar inativação' });
+    assert(await confirmar.isDisabled());
+    assert.deepEqual(await motivo.locator('option').evaluateAll(opcoes => opcoes.map(o => o.value)),
+      ['', 'INATIVO', 'ALTA_TERAPEUTICA', 'TRANSFERENCIA_OUTRA_UNIDADE', 'ABANDONO_TRATAMENTO', 'OUTRO']);
+    await motivo.selectOption('OUTRO');
+    assert(await confirmar.isDisabled());
+    await modal.getByLabel('Descreva o motivo').fill('  ');
+    assert(await confirmar.isDisabled());
+    await modal.getByLabel('Descreva o motivo').fill('Motivo sintético de validação.');
+    assert(await confirmar.isEnabled());
+    await modal.screenshot({ path: resolve(output, 'inativacao-390.png'), animations: 'disabled' });
+    await p.keyboard.press('Escape');
+    await modal.waitFor({ state: 'hidden' });
+    await p.waitForFunction(() => document.activeElement?.textContent?.trim() === 'Inativar vínculo');
+    await abrir.click();
+    assert(await confirmar.isDisabled());
+    await motivo.selectOption('ALTA_TERAPEUTICA');
+    const [alta] = await Promise.all([resposta(p, 'PATCH', comando + '/encerrar', 200), confirmar.click()]);
+    assert.deepEqual(alta.request().postDataJSON(), { motivo: 'ALTA_TERAPEUTICA', statusPaciente: 'ALTA_TERAPEUTICA' });
+    assert.equal((await alta.json()).status, 'ALTA_TERAPEUTICA');
+    await p.getByText('Alta terapêutica', { exact: true }).waitFor();
+    await p.goto(base + detalhe + '/historico');
+    await p.getByText('Encerramento local de Ativo para Alta terapêutica. Motivo: Alta terapêutica.', { exact: true }).waitFor();
+    await p.goto(base + detalhe + '?vinculo=' + cadastro.vinculo);
+    await p.getByRole('button', { name: 'Reativar vínculo', exact: true }).click();
+    const reativacao = p.getByRole('dialog', { name: 'Reativar vínculo' });
+    await reativacao.getByLabel('Motivo da reativação').fill('Reativação sintética para validar a inativação administrativa.');
+    await Promise.all([resposta(p, 'PATCH', comando + '/reativar', 200), reativacao.getByRole('button', { name: 'Confirmar' }).click()]);
+    await abrir.click();
+    await motivo.selectOption('INATIVO');
+    const [inativo] = await Promise.all([resposta(p, 'DELETE', comando, 200), confirmar.click()]);
+    assert.equal((await inativo.json()).status, 'INATIVO');
+    await p.getByText('Inativo', { exact: true }).waitFor();
+    await p.goto(base + detalhe + '/historico');
+    await p.getByText(/Motivo: Inativação administrativa/).waitFor();
   });
 
 } finally {

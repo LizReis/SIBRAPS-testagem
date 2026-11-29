@@ -24,6 +24,7 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class AuditoriaBuscaLocalEnsaioService {
     private final AtoresEstadoClinicoLocalEnsaio atores;
+    private final EscopoUnidadeService escopo;
     private final CoordenacaoEscritaClinicaEnsaio coordenacao;
     private final AgendaAssistencialLocks locks;
     private final CalculoIndicadoresVinculo calculo;
@@ -114,8 +115,10 @@ public class AuditoriaBuscaLocalEnsaioService {
     @Transactional(readOnly=true,isolation=Isolation.SERIALIZABLE)
     public Page<AuditoriaBuscaAtivaDTO> listarUnidade(int pagina,int tamanho) {
         var contexto=atores.autorizar(true);
+        var nomeUnidade = escopo.unidadePainel().nome();
         return eventos.findUnidadeLocal("VINCULO:"+contexto.unidade(),contexto.unidade(),pagina(pagina,tamanho))
-                .map(AuditoriaBuscaAtivaDTO::new);
+                .map(evento -> new AuditoriaBuscaAtivaDTO(evento, evento.getAtor().getNome(),
+                        evento.getPaciente() == null ? null : evento.getPaciente().getNome(), nomeUnidade));
     }
 
     private static Pageable pagina(int p,int t) {

@@ -32,7 +32,7 @@
 
     <section class="card table-card" aria-labelledby="busca-title">
       <header class="card-header"><div><h2 id="busca-title">Pacientes em busca ativa</h2><p>{{ contratoExperimental ? "Alertas comprovados da unidade." : "Somente pacientes com classificação vermelha." }}</p></div><span class="count-badge">{{ buscandoRelatorio || erroConsulta ? "Não disponível" : pacientesFiltrados.length + " paciente(s)" }}</span></header>
-      <p *ngIf="periodoConfirmado">Período consultado: {{ periodoConfirmado }}</p>
+      <p *ngIf="periodoConfirmado" class="periodo-consultado"><strong>Período consultado:</strong> {{ periodoConfirmado }}</p>
       <p *ngIf="quantidadeEmConferencia" role="status">{{ quantidadeEmConferencia }} registro(s) requerem conferência e não integram a lista exportada.</p>
       <div class="table-wrapper">
         <table>
@@ -58,7 +58,7 @@
 
     <section class="card table-card" aria-labelledby="frequencia-title">
       <header class="card-header"><div><h2 id="frequencia-title">Frequência por sessão</h2><p>{{ buscandoRelatorio || erroConsulta ? 'Dados indisponíveis' : sessoesFiltradas.length + ' sessão(ões) comprovada(s) · presença média ' + formatarPercentual(mediaPresenca) }}</p></div></header>
-      <p *ngIf="periodoConfirmado">Período consultado: {{ periodoConfirmado }}</p>
+      <p *ngIf="periodoConfirmado" class="periodo-consultado"><strong>Período consultado:</strong> {{ periodoConfirmado }}</p>
       <p *ngIf="quantidadeEmConferencia" role="status">{{ quantidadeEmConferencia }} sessão(ões) requerem conferência. Exportação integral indisponível enquanto houver pendência.</p>
       <p *ngIf="participacoesDesconsideradas" role="status">{{ participacoesDesconsideradas }} participação(ões) desconsiderada(s) nos cálculos por resolução; registros originais preservados.</p>
       <div class="table-wrapper">

@@ -6,7 +6,9 @@ import { Auditoria } from './auditoria';
 
 describe('Auditoria', () => {
   const evento = { id: 'evento-teste', tipoEvento: 'ENCAMINHAMENTO_ALERTA', ocorridoEm: '2026-11-28T12:00:00Z',
-    perfil: 'PROFISSIONAL', destino: 'Equipe local', descricao: 'Encaminhamento sintético' };
+    perfil: 'PROFISSIONAL', unidade: 'VINCULO:USF:27', nomeUnidade: 'USF sintética',
+    usuarioId: 'usuario-teste', nomeAutor: 'Autora sintética', pacienteId: 'paciente-teste',
+    nomePaciente: 'Paciente sintética', destino: 'Equipe local', descricao: 'Encaminhamento sintético' };
   let fixture: ComponentFixture<Auditoria>;
   let get: ReturnType<typeof vi.fn>;
 
@@ -23,6 +25,19 @@ describe('Auditoria', () => {
     expect(fixture.nativeElement.querySelector('details dl').textContent).toContain('Equipe local');
     fixture.componentInstance.carregar(1);
     expect(get).toHaveBeenLastCalledWith('/api/auditoria/busca-ativa', { params: { pagina: 1 } });
+  });
+
+  it('mostra os nomes na leitura principal e mantém as chaves na seção técnica', () => {
+    const item = fixture.nativeElement.querySelector('.audit-item');
+    const campos = item.querySelector(':scope > dl').textContent;
+    for (const nome of ['USF sintética', 'Autora sintética', 'Paciente sintética', 'Profissional']) {
+      expect(campos).toContain(nome);
+    }
+    for (const chave of ['VINCULO:USF:27', 'usuario-teste', 'paciente-teste', 'evento-teste']) {
+      expect(campos).not.toContain(chave);
+      expect(item.querySelector('.audit-technical').textContent).toContain(chave);
+    }
+    expect(item.querySelector('.audit-technical').open).toBe(false);
   });
 
   it('limpa registros anteriores quando a consulta falha', () => {

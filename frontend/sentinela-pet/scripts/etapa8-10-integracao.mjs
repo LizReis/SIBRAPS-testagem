@@ -1198,7 +1198,7 @@ try {
     await secBusca(q).getByRole('link',{name:'Ver auditoria',exact:true}).click();
     await q.getByRole('heading',{name:'Auditoria',exact:true}).waitFor();
     for(const {e} of encaminhamentos){
-      await q.locator('details.audit-item').filter({hasText:e.descricao}).locator('summary').click();
+      await q.locator('details.audit-item').filter({hasText:e.descricao}).locator(':scope > summary').click();
       await q.getByText(e.descricao,{exact:true}).waitFor();
     }
     await shot(q,'busca-auditoria-encaminhamentos');

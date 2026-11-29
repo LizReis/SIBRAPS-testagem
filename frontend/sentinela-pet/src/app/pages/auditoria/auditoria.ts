@@ -20,6 +20,9 @@ interface EventoAuditoria {
   situacao?: string;
   quantidade?: number;
   unidade?: string;
+  nomeUnidade?: string | null;
+  nomeAutor?: string | null;
+  nomePaciente?: string | null;
   idRequisicao?: string;
   risco?: string | null;
   gatilhoConfirmado?: boolean;
@@ -30,6 +33,7 @@ interface EventoAuditoria {
 interface OcorrenciaEntrega {
   dia: string;
   destinatario: string;
+  nomeDestinatario?: string | null;
   estado: string;
   revisado: boolean;
 }
@@ -38,7 +42,7 @@ interface OcorrenciaEntrega {
   selector: 'app-auditoria',
   imports: [DatePipe, FormsModule, RouterLink],
   templateUrl: './auditoria.html',
-  styleUrl: '../../shared/admin-page.css',
+  styleUrls: ['../../shared/admin-page.css', './auditoria.css'],
 })
 export class Auditoria implements OnInit {
   private readonly http = inject(HttpClient);
@@ -87,6 +91,20 @@ export class Auditoria implements OnInit {
         next: dados => this.ocorrencias = dados,
         error: erro => this.erroOcorrencias = interpretarErroHttp(erro, { padrao: 'Não foi possível consultar as ocorrências de entrega.' }).mensagem,
       });
+  }
+
+  rotuloCodigo(valor: string): string {
+    const rotulos: Record<string, string> = {
+      ADMINISTRADOR: 'Administrador',
+      PROFISSIONAL: 'Profissional',
+      RECEPCAO: 'Recepção',
+      LISTA_DA_UNIDADE: 'Lista de alertas da unidade',
+      REVISAO_HISTORICO: 'Revisão do histórico',
+      BUSCA_PONTO_REFERENCIA: 'Busca no ponto de referência',
+      VISITA_DOMICILIAR: 'Visita domiciliar',
+      RISCO_VERMELHO: 'Risco vermelho',
+    };
+    return rotulos[valor] ?? valor.replaceAll('_', ' ').toLowerCase();
   }
 
   rotuloEvento(tipo: string): string {

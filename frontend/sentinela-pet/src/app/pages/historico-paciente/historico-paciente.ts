@@ -2,6 +2,7 @@ import { CommonModule, DatePipe } from '@angular/common';
 import { ChangeDetectorRef, Component, DestroyRef, OnInit, inject } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Subscription, finalize } from 'rxjs';
+import { opcoesInativacaoVinculo, rotuloSituacaoVinculo } from '../../shared/situacao-vinculo';
 import { interpretarErroHttp } from '../../services/erro-http';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 
@@ -23,6 +24,7 @@ export class HistoricoPaciente implements OnInit {
   private readonly cdr = inject(ChangeDetectorRef);
   private readonly destroy = inject(DestroyRef);
   private consulta?: Subscription;
+  readonly rotuloSituacaoVinculo = rotuloSituacaoVinculo;
   historico: HistoricoPacientePayload | null = null;
   idPublico: string | null = null;
   carregando = false;
@@ -81,6 +83,19 @@ export class HistoricoPaciente implements OnInit {
 
   formatarDataHora(data?: string, formato = 'dd/MM/yyyy'): string {
     return data ? (this.datePipe.transform(data, formato) ?? 'Não informado') : 'Não informado';
+  }
+
+  descricaoEvento(evento: HistoricoPacienteEvento): string | undefined {
+    const descricao = evento.descricao;
+    if (evento.tipo !== 'SITUACAO_ATUALIZADA' || !descricao) return descricao;
+    const encerramento = /^Encerramento local: ([A-Z_]+) -> ([A-Z_]+)\. Motivo: ([A-Z_]+)\.(.*?)$/s.exec(descricao);
+    if (!encerramento) return descricao;
+
+    const [, anterior, atual, motivo, complemento] = encerramento;
+    const motivoExibido = atual === 'INATIVO' && motivo === 'OUTRO' ? 'INATIVO' : motivo;
+    const rotuloMotivo = opcoesInativacaoVinculo.find(opcao => opcao.valor === motivoExibido)?.rotulo
+      ?? rotuloSituacaoVinculo(motivoExibido);
+    return `Encerramento local de ${rotuloSituacaoVinculo(anterior)} para ${rotuloSituacaoVinculo(atual)}. Motivo: ${rotuloMotivo}.${complemento}`;
   }
 
   classeEvento(evento: HistoricoPacienteEvento): string {

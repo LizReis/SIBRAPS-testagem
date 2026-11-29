@@ -1,3 +1,4 @@
+import { opcoesInativacaoVinculo, rotuloSituacaoVinculo } from '../../shared/situacao-vinculo';
 import { UiDialog } from '../../shared/ui-dialog';
 import { interpretarErroHttp } from '../../services/erro-http';
 import {
@@ -51,9 +52,13 @@ export class DetalhePaciente implements OnInit {
     modalidade = '';
     referencia: string | null | undefined;
     referenciasDisponiveis = false;
-    gatilhoConfiguracao: HTMLElement | null = null;
+    gatilhoAcaoAdministrativa: HTMLElement | null = null;
     referencias: UsuarioReferencia[] = [];
     motivoReativacao = '';
+    motivoInativacao = '';
+    descricaoInativacao = '';
+    readonly opcoesInativacao = opcoesInativacaoVinculo;
+    readonly rotuloSituacaoVinculo = rotuloSituacaoVinculo;
     private readonly cdr = inject(ChangeDetectorRef);
     private readonly destroy = inject(DestroyRef);
     private consulta?: Subscription;
@@ -172,7 +177,7 @@ export class DetalhePaciente implements OnInit {
     abrirAcaoAdministrativa(acao: 'configurar' | 'reativar' | 'inativar', evento?: MouseEvent): void {
         if (this.salvando || this.carregando || this.vinculoDesatualizado || !this.podeAdministrar || !this.p?.local) return;
         this.acaoAdministrativa = acao;
-        this.gatilhoConfiguracao = evento?.currentTarget instanceof HTMLElement ? evento.currentTarget : null;
+        this.gatilhoAcaoAdministrativa = evento?.currentTarget instanceof HTMLElement ? evento.currentTarget : null;
         this.erroModal = '';
         this.modalidade = this.p?.tipoAcompanhamento ?? '';
         this.referencia = this.detalhe?.referenciaInconclusiva
@@ -180,6 +185,8 @@ export class DetalhePaciente implements OnInit {
         this.referenciasDisponiveis = false;
         this.referencias = [];
         this.motivoReativacao = '';
+        this.motivoInativacao = '';
+        this.descricaoInativacao = '';
         if (acao === 'configurar') this.profissionais?.listarElegiveisParaReferencia().pipe(takeUntilDestroyed(this.destroy)).subscribe({
             next: referencias => {
                 this.referencias = referencias;
@@ -193,24 +200,33 @@ export class DetalhePaciente implements OnInit {
         });
     }
 
+    get motivoInativacaoValido(): boolean {
+        return this.opcoesInativacao.some(opcao => opcao.valor === this.motivoInativacao)
+            && (this.motivoInativacao !== 'OUTRO' || !!this.descricaoInativacao.trim());
+    }
+
     salvarAcaoAdministrativa(): void {
         const acao = this.acaoAdministrativa;
         const local = this.p?.local;
         if (!acao || !local || this.salvando || this.carregando || this.vinculoDesatualizado || !this.podeAdministrar
             || (acao === 'reativar' ? !this.p?.statusPaciente || this.ativo : !this.ativo)) return;
         if ((acao === 'configurar' && (!this.modalidade || !this.referenciasDisponiveis || this.referencia === undefined)) || (acao === 'reativar' && !this.motivoReativacao.trim())) return;
+        if (acao === 'inativar' && !this.motivoInativacaoValido) return;
         const comando = acao === 'configurar'
             ? this.service.configurarAcompanhamento(this.id, this.modalidade, this.referencia ?? null, local)
             : acao === 'reativar'
                 ? this.service.reativarAcompanhamento(this.id, this.motivoReativacao.trim(), local)
-                : this.service.inativarPaciente(this.id, local);
+                : this.motivoInativacao === 'INATIVO'
+                    ? this.service.inativarPaciente(this.id, local)
+                    : this.service.encerrar(this.id, this.motivoInativacao,
+                        this.motivoInativacao === 'OUTRO' ? this.descricaoInativacao.trim() : undefined, local);
         this.salvando = true;
         this.erroModal = '';
         comando.subscribe({
             next: () => {
                 this.salvando = false;
                 this.acaoAdministrativa = '';
-                this.sucesso = 'Acompanhamento atualizado.';
+                this.sucesso = acao === 'inativar' ? 'Encerramento do vínculo registrado.' : 'Acompanhamento atualizado.';
                 this.carregar();
             },
             error: erro => {
@@ -272,7 +288,7 @@ export class DetalhePaciente implements OnInit {
         this.router.navigate(['/pacientes/detalhes', this.id, 'historico'])
     }
     @HostListener('document:keydown.escape') escape() {
-        if (this.salvando || this.acaoAdministrativa === 'configurar') return;
+        if (this.salvando || this.acaoAdministrativa === 'configurar' || this.acaoAdministrativa === 'inativar') return;
         this.modal = '';
         this.acaoAdministrativa = '';
     }

@@ -17,7 +17,7 @@
         [routerLink]="['/pacientes/editar',id]" class="primary">Editar cadastro compartilhado</a><button *ngIf="ativo&&podeGerenciar"
         class="danger" [disabled]="salvando || vinculoDesatualizado" (click)="erroModal = ''; motivo = ''; descricao = ''; modal = 'encerrar'">Encerrar acompanhamento</button>
       <button *ngIf="ativo && podeAdministrar" (click)="abrirAcaoAdministrativa('configurar', $event)">Configurar acompanhamento</button>
-      <button *ngIf="ativo && podeAdministrar" (click)="abrirAcaoAdministrativa('inativar')">Inativar vínculo</button>
+      <button *ngIf="ativo && podeAdministrar" (click)="abrirAcaoAdministrativa('inativar', $event)">Inativar vínculo</button>
       <button *ngIf="p?.statusPaciente && !ativo && podeAdministrar" (click)="abrirAcaoAdministrativa('reativar')">Reativar vínculo</button>
     </div>
   </header>
@@ -128,7 +128,7 @@
         <dl>
           <div><dt>Unidade do vínculo</dt><dd>{{ p?.unidade || 'Não confirmada' }}</dd></div>
           <div><dt>Vínculo assistencial</dt><dd>{{ p?.local ? 'Vínculo desta unidade' : 'Não confirmado' }}</dd></div>
-          <div><dt>Estado clínico</dt><dd>{{ p?.statusPaciente ? label(p?.statusPaciente) : 'Não confirmado' }}</dd></div>
+          <div><dt>Estado clínico</dt><dd>{{ rotuloSituacaoVinculo(p?.statusPaciente ?? 'Não confirmado') }}</dd></div>
           <div><dt>Modalidade</dt><dd>{{ p?.tipoAcompanhamento ? label(p?.tipoAcompanhamento) : 'Não confirmada' }}</dd></div>
           <div><dt>Profissional de referência</dt><dd>{{ d.referenciaInconclusiva ? 'Referência não confirmada' : (p?.profissionalReferencia?.nome || 'Não informado') }}</dd></div>
         </dl>
@@ -188,7 +188,7 @@
   </section>
 </div>
 
-<dialog *ngIf="acaoAdministrativa === 'configurar'" [appDialog]="gatilhoConfiguracao" class="ui-dialog"
+<dialog *ngIf="acaoAdministrativa === 'configurar'" [appDialog]="gatilhoAcaoAdministrativa" class="ui-dialog"
   aria-labelledby="titulo-configurar" aria-describedby="descricao-configurar" [attr.aria-busy]="salvando"
   (cancel)="$event.preventDefault(); !salvando && (acaoAdministrativa = '')">
   <header>
@@ -231,13 +231,46 @@
   </form>
 </dialog>
 
-<div class="backdrop" *ngIf="acaoAdministrativa && acaoAdministrativa !== 'configurar'" role="dialog" aria-modal="true" aria-labelledby="acao-vinculo">
+<dialog *ngIf="acaoAdministrativa === 'inativar'" [appDialog]="gatilhoAcaoAdministrativa" class="ui-dialog"
+  aria-labelledby="titulo-inativar" aria-describedby="descricao-inativar" [attr.aria-busy]="salvando"
+  (cancel)="$event.preventDefault(); !salvando && (acaoAdministrativa = '')">
+  <header>
+    <span class="ui-dialog-icon" aria-hidden="true"><i class="bi bi-person-dash"></i></span>
+    <div>
+      <h2 id="titulo-inativar">Inativar vínculo</h2>
+      <p id="descricao-inativar">Selecione o motivo do encerramento nesta unidade. A situação resultante ficará registrada no histórico.</p>
+    </div>
+  </header>
+  <form (ngSubmit)="salvarAcaoAdministrativa()">
+    <div class="ui-dialog-body">
+      <label for="motivo-inativacao">Motivo da inativação
+        <select id="motivo-inativacao" name="motivoInativacao" [(ngModel)]="motivoInativacao" [disabled]="salvando" required autofocus>
+          <option value="" disabled>Selecione um motivo</option>
+          <option *ngFor="let opcao of opcoesInativacao" [value]="opcao.valor">{{ opcao.rotulo }}</option>
+        </select>
+      </label>
+      <label *ngIf="motivoInativacao === 'OUTRO'" for="descricao-motivo-inativacao">Descreva o motivo
+        <textarea id="descricao-motivo-inativacao" name="descricaoInativacao" [(ngModel)]="descricaoInativacao"
+          [disabled]="salvando" maxlength="1949" rows="3" required></textarea>
+      </label>
+      <p *ngIf="vinculoDesatualizado" class="ui-dialog-note">Feche a confirmação e atualize o vínculo antes de decidir novamente.</p>
+      <p *ngIf="erroModal" class="ui-dialog-error" role="alert">{{ erroModal }}</p>
+    </div>
+    <footer>
+      <button type="button" (click)="acaoAdministrativa=''" [disabled]="salvando">Cancelar</button>
+      <button type="submit" class="primary" [disabled]="salvando || vinculoDesatualizado || !motivoInativacaoValido">
+        {{ salvando ? 'Salvando…' : 'Confirmar inativação' }}
+      </button>
+    </footer>
+  </form>
+</dialog>
+
+<div class="backdrop" *ngIf="acaoAdministrativa === 'reativar'" role="dialog" aria-modal="true" aria-labelledby="acao-vinculo">
   <section class="modal">
-    <h2 id="acao-vinculo">{{ acaoAdministrativa === 'reativar' ? 'Reativar vínculo' : 'Inativar vínculo' }}</h2>
-    <label *ngIf="acaoAdministrativa === 'reativar'">Motivo da reativação
+    <h2 id="acao-vinculo">Reativar vínculo</h2>
+    <label>Motivo da reativação
       <textarea [(ngModel)]="motivoReativacao" maxlength="2000" rows="3"></textarea>
     </label>
-    <p *ngIf="acaoAdministrativa === 'inativar'">Confirme a inativação do acompanhamento nesta unidade.</p>
     <p *ngIf="vinculoDesatualizado">Feche a confirmação e atualize o vínculo antes de decidir novamente.</p>
     <p *ngIf="erroModal" class="modal-error" role="alert">{{ erroModal }}</p>
     <div>

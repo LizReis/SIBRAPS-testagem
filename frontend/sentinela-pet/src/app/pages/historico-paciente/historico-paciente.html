@@ -39,7 +39,7 @@
     <section class="situacao-card" aria-labelledby="situacao-titulo">
       <h2 id="situacao-titulo"><span aria-hidden="true">⌁</span> Situação atual</h2>
       <div class="situacao-grid">
-        <div><span>Situação</span><strong>{{ formatarEnum(historico.statusPaciente) }}</strong></div>
+        <div><span>Situação</span><strong>{{ historico.statusPaciente ? rotuloSituacaoVinculo(historico.statusPaciente) : 'Não informado' }}</strong></div>
         <div><span>Classificação</span><strong>{{ formatarEnum(historico.classificacaoAtual) }}</strong></div>
         <div><span>Tipo de acompanhamento</span><strong>{{ formatarEnum(historico.tipoAcompanhamento) }}</strong></div>
         <div><span>Faltas consecutivas</span><strong>{{ historico.quantidadeFaltasAtual ?? 'Não confirmado' }}</strong></div>
@@ -87,18 +87,23 @@
             </p>
             <p *ngIf="evento.desconsiderado" role="status">Registro preservado — frequência desconsiderada nos cálculos por resolução.</p>
             <p *ngIf="evento.origemCorrigida">Origem histórica reconhecida por revisão.</p>
-            <p class="descricao" *ngIf="evento.descricao">{{ evento.descricao }}</p>
+            <p class="descricao" *ngIf="evento.descricao">{{ descricaoEvento(evento) }}</p>
           </article>
         </li>
       </ol>
     </section>
-    <section *ngIf="historico.sessoesLocais?.length" class="card">
-      <h2>Participações em sessões</h2>
-      <ul>
+    <section *ngIf="historico.sessoesLocais?.length" class="timeline-card" aria-labelledby="participacoes-titulo">
+      <h2 id="participacoes-titulo">Participações em grupos terapêuticos</h2>
+      <ul class="participacoes">
         <li *ngFor="let sessao of historico.sessoesLocais">
-          {{ sessao.tema }} · {{ sessao.data | date:'dd/MM/yyyy' }} · {{ sessao.hora.slice(0, 5) }}
-          · {{ formatarEnum(sessao.status) }} · {{ sessao.status === 'REALIZADA' ? (sessao.frequencia ? formatarEnum(sessao.frequencia) : 'Frequência não confirmada') : 'Sem frequência confirmada' }}
-          <span *ngIf="sessao.desconsiderado"> · Frequência desconsiderada por resolução (registro preservado)</span>
+          <h3>{{ sessao.tema }}</h3>
+          <dl>
+            <div><dt>Data</dt><dd><time [attr.datetime]="sessao.data">{{ (sessao.data | date:'dd/MM/yyyy') ?? 'Não informada' }}</time></dd></div>
+            <div><dt>Horário</dt><dd><time [attr.datetime]="sessao.hora">{{ sessao.hora ? sessao.hora.slice(0, 5) : 'Não informado' }}</time></dd></div>
+            <div><dt>Situação da sessão</dt><dd>{{ formatarEnum(sessao.status) }}</dd></div>
+            <div><dt>Frequência</dt><dd>{{ sessao.status === 'REALIZADA' ? (sessao.frequencia ? formatarEnum(sessao.frequencia) : 'Frequência não confirmada') : 'Sem frequência confirmada' }}</dd></div>
+          </dl>
+          <p *ngIf="sessao.desconsiderado" class="frequencia-desconsiderada">Frequência desconsiderada por resolução (registro preservado)</p>
         </li>
       </ul>
     </section>

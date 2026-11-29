@@ -356,6 +356,14 @@ class ModeloVinculoOperacionalTests {
                     insert into tb_entrega_rf26(dia,destinatario,unidade,estado,reservada_em)
                     values (?,?,?,'RESERVADA',current_timestamp)
                     """, dia, destinatario, "USF:" + unidadeA);
+            String ocorrencias = "/api/auditoria/rf26/ocorrencias?dia=" + dia;
+            var consulta = http(app, "GET", ocorrencias, a, null);
+            assertThat(consulta.statusCode()).isEqualTo(200);
+            assertThat(json(app, consulta).get(0).path("nomeDestinatario").asString())
+                    .isEqualTo(sql.queryForObject("select nome from tb_usuario where id_publico=?", String.class, destinatario));
+            var consultaExterna = http(app, "GET", ocorrencias, login(app, adminB), null);
+            assertThat(consultaExterna.statusCode()).isEqualTo(200);
+            assertThat(json(app, consultaExterna).isEmpty()).isTrue();
             var motivo = Map.of("justificativa", "Conferência sintética sem reenvio.");
             assertThat(http(app, "POST", incidente, p, motivo).statusCode()).isEqualTo(403);
             assertThat(http(app, "POST", incidente, login(app, adminB), motivo).statusCode()).isEqualTo(404);

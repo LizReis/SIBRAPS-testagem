@@ -1,0 +1,21 @@
+.audit-technical {
+  margin: 0 1.25rem 1rem;
+  border: 1px solid #dce6f2;
+  border-radius: .55rem;
+  color: #475569;
+  font-size: .875rem;
+}
+
+.audit-item .audit-technical > summary, .audit-technical > summary {
+  padding: .65rem .8rem;
+  color: #274365;
+  cursor: pointer;
+}
+
+.audit-technical > summary:focus-visible { outline: 2px solid #1768c7; outline-offset: -2px; }
+.audit-technical .audit-fields { padding: .25rem .8rem .8rem; }
+.simple-record .audit-technical { margin: .35rem 0 0; }
+
+@media (max-width: 600px) {
+  .audit-technical { margin-inline: .9rem; }
+}

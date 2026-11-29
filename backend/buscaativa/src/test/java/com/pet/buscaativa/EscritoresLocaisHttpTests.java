@@ -368,7 +368,10 @@ class EscritoresLocaisHttpTests extends SecurityTestSupport {
                     .andExpect(status().isOk()).andExpect(jsonPath("$.selecaoIndeterminada").exists());
         }
         enviar(get(RAIZ + "/auditoria/busca-ativa"), admin, null).andExpect(status().isOk())
-                .andExpect(jsonPath("$.totalElements").value(1));
+                .andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.content[0].nomeAutor").value(recepcao.getNome()))
+                .andExpect(jsonPath("$.content[0].nomeUnidade").value(usfA.getNomeUsf()))
+                .andExpect(jsonPath("$.content[0].idRequisicao").value(requisicao));
         enviar(get(RAIZ + "/auditoria/busca-ativa"), operador, null).andExpect(status().isForbidden());
         enviar(get(RAIZ + "/relatorios/pendencias"), admin, null).andExpect(status().isOk())
                 .andExpect(jsonPath("$.pendentes").value(0));

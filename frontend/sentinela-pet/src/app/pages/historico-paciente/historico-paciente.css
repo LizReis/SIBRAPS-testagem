@@ -399,3 +399,20 @@ button:focus-visible {
         animation: none;
     }
 }
+.timeline-card + .timeline-card { margin-top: 1.25rem; }
+
+.participacoes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+  gap: .85rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.participacoes li { min-width: 0; padding: .95rem; border: 1px solid #dce6f2; border-radius: .7rem; background: #f7faff; }
+.participacoes h3 { margin: 0 0 .75rem; font-size: 1rem; overflow-wrap: anywhere; }
+.participacoes dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem .85rem; margin: 0; }
+.participacoes dt { color: #475569; font-size: .825rem; }
+.participacoes dd { margin: .15rem 0 0; font-weight: 650; overflow-wrap: anywhere; }
+.frequencia-desconsiderada { margin-top: .75rem; font-size: .85rem; color: #475569; }

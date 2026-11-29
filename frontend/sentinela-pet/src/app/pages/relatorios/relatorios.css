@@ -360,6 +360,19 @@ td small {
     clip-path: inset(50%);
 }
 
+.periodo-consultado {
+  margin: 0 20px 1rem;
+  padding: .65rem .85rem;
+  border-inline-start: 3px solid #1768c7;
+  border-radius: .4rem;
+  background: #f0f6ff;
+  color: #274365;
+  font-size: .875rem;
+  line-height: 1.5;
+}
+
+.periodo-consultado strong { font-weight: 700; }
+
 @media (max-width: 1000px) {
     .filter-grid.three-columns {
         grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -367,6 +380,8 @@ td small {
 }
 
 @media (max-width: 640px) {
+    .periodo-consultado { margin-inline: 15px; }
+
     .page-header {
         margin-bottom: 20px;
     }

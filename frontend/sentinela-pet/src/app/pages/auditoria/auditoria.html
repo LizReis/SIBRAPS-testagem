@@ -17,21 +17,29 @@
           <details class="audit-item">
             <summary><strong>{{ rotuloEvento(evento.tipoEvento) }}</strong><time [attr.datetime]="evento.ocorridoEm">{{ evento.ocorridoEm | date:'dd/MM/yyyy HH:mm' }}</time></summary>
             <dl class="audit-fields">
-              <div><dt>Perfil</dt><dd>{{ evento.perfil }}</dd></div>
-              @if (evento.usuarioId) { <div><dt>Autor</dt><dd>{{ evento.usuarioId }}</dd></div> }
-              @if (evento.unidade) { <div><dt>Unidade de origem</dt><dd>{{ evento.unidade }}</dd></div> }
-              @if (evento.pacienteId) { <div><dt>Identificador do paciente</dt><dd>{{ evento.pacienteId }}</dd></div> }
-              @if (evento.situacao) { <div><dt>Situação registrada</dt><dd>{{ evento.situacao }}</dd></div> }
-              @if (evento.destino) { <div><dt>Destino</dt><dd>{{ evento.destino }}</dd></div> }
-              @if (evento.quantidade != null) { <div><dt>Quantidade registrada</dt><dd>{{ evento.quantidade }}</dd></div> }
-              @if (evento.pacienteId) { <div><dt>Risco registrado</dt><dd>{{ evento.risco ?? 'Não confirmado' }}</dd></div> }
+              <div><dt>Responsável pela ação</dt><dd>{{ evento.nomeAutor || 'Nome indisponível' }}</dd></div>
+              <div><dt>Perfil no momento da ação</dt><dd>{{ rotuloCodigo(evento.perfil) }}</dd></div>
+              <div><dt>Unidade de origem</dt><dd>{{ evento.nomeUnidade || 'Nome da unidade indisponível' }}</dd></div>
+              @if (evento.pacienteId) { <div><dt>Paciente</dt><dd>{{ evento.nomePaciente || 'Nome indisponível' }}</dd></div> }
+              @if (evento.situacao) { <div><dt>Situação registrada</dt><dd>{{ rotuloCodigo(evento.situacao) }}</dd></div> }
+              @if (evento.destino) { <div><dt>Destino do encaminhamento</dt><dd>{{ evento.destino }}</dd></div> }
+              @if (evento.quantidade != null) { <div><dt>Alertas registrados</dt><dd>{{ evento.quantidade }}</dd></div> }
+              @if (evento.pacienteId) { <div><dt>Risco registrado</dt><dd>{{ evento.risco ? rotuloCodigo(evento.risco) : 'Não confirmado' }}</dd></div> }
               @if (evento.gatilhoConfirmado != null) { <div><dt>Gatilho confirmado</dt><dd>{{ evento.gatilhoConfirmado ? 'Sim' : 'Não' }}</dd></div> }
               @if (evento.indicadoresPendentes != null) { <div><dt>Indicadores pendentes</dt><dd>{{ evento.indicadoresPendentes ? 'Sim' : 'Não' }}</dd></div> }
               @if (evento.situacaoRua != null) { <div><dt>Situação de rua</dt><dd>{{ evento.situacaoRua ? 'Sim' : 'Não' }}</dd></div> }
-              <div><dt>Identificador do evento</dt><dd>{{ evento.id }}</dd></div>
-              @if (evento.idRequisicao) { <div><dt>Identificador da solicitação</dt><dd>{{ evento.idRequisicao }}</dd></div> }
               @if (evento.descricao) { <div class="full-row"><dt>Descrição</dt><dd>{{ evento.descricao }}</dd></div> }
             </dl>
+            <details class="audit-technical">
+              <summary>Dados técnicos do registro</summary>
+              <dl class="audit-fields">
+                @if (evento.usuarioId) { <div><dt>Identificador do responsável</dt><dd>{{ evento.usuarioId }}</dd></div> }
+                @if (evento.unidade) { <div><dt>Código da unidade</dt><dd>{{ evento.unidade }}</dd></div> }
+                @if (evento.pacienteId) { <div><dt>Identificador do paciente</dt><dd>{{ evento.pacienteId }}</dd></div> }
+                <div><dt>Identificador do evento</dt><dd>{{ evento.id }}</dd></div>
+                @if (evento.idRequisicao) { <div><dt>Identificador da solicitação</dt><dd>{{ evento.idRequisicao }}</dd></div> }
+              </dl>
+            </details>
           </details>
         } @empty { <p class="admin-state">Nenhum evento nesta página.</p> }
       </div>
@@ -60,7 +68,13 @@
           <li class="simple-record">
             <strong>{{ ocorrencia.estado === 'INCERTA' ? 'Entrega incerta' : 'Entrega reservada' }}</strong>
             <span>{{ ocorrencia.dia | date:'dd/MM/yyyy' }} · {{ ocorrencia.revisado ? 'Revisada' : 'Aguardando revisão' }}</span>
-            <span>Identificador do destinatário {{ ocorrencia.destinatario }}</span>
+            <span>Destinatário: {{ ocorrencia.nomeDestinatario || 'Nome indisponível' }}</span>
+            <details class="audit-technical">
+              <summary>Dados técnicos do registro</summary>
+              <dl class="audit-fields">
+                <div><dt>Identificador do destinatário</dt><dd>{{ ocorrencia.destinatario }}</dd></div>
+              </dl>
+            </details>
           </li>
         } @empty { <li class="admin-state">Nenhuma ocorrência para a data consultada.</li> }
       </ul>
