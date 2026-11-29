@@ -25,13 +25,14 @@ export class Sidebar implements OnInit {
     { label: 'Grupo Terapêutico', route: '/grupos-terapeuticos', icon: 'bi-people-fill' },
     { label: 'Relatórios', route: '/relatorios', icon: 'bi-file-earmark-medical' },
     { label: 'Pendências clínicas', route: '/pendencias-clinicas', icon: 'bi-clipboard-exclamation' },
+    { label: 'Auditoria', route: '/auditoria', icon: 'bi-journal-text' },
   ];
 
   menuItems = this.menuParaPerfil();
 
   private menuParaPerfil(perfil?: string) {
     return this.todosMenuItems.filter(item => {
-      if (item.route === '/pendencias-clinicas') return perfil === 'ADMINISTRADOR';
+      if (item.route === '/pendencias-clinicas' || item.route === '/auditoria') return perfil === 'ADMINISTRADOR';
       if (item.route === '/profissionais') return perfil === 'ADMINISTRADOR' || perfil === 'RECEPCAO';
       return true;
     });

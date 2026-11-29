@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { ChangeDetectorRef, Component, DestroyRef, OnInit, inject } from '@angular/core';
+import { afterNextRender, ChangeDetectorRef, Component, DestroyRef, ElementRef, Injector, OnInit, inject, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
@@ -13,13 +13,15 @@ import { RelatorioService } from '../../services/relatorio-service';
   standalone: true,
   imports: [CommonModule, FormsModule, RouterLink],
   templateUrl: './pendencias-clinicas.html',
-  styleUrl: '../relatorios/relatorios.css',
+  styleUrls: ['../../shared/admin-page.css', './pendencias-clinicas.css'],
 })
 export class PendenciasClinicas implements OnInit {
   private readonly api = inject(RelatorioService);
   private readonly cdr = inject(ChangeDetectorRef);
   private readonly destroyRef = inject(DestroyRef);
   private consulta?: Subscription;
+  private readonly injector = inject(Injector);
+  private readonly tituloDetalhe = viewChild<ElementRef<HTMLElement>>('tituloDetalhe');
   readonly rotuloRevisao = rotuloRevisaoLocal;
   lista?: PaginaPendenciasLocal;
   selecionada?: PendenciaLocal;
@@ -55,12 +57,17 @@ export class PendenciasClinicas implements OnInit {
       });
   }
 
+  totalPaginas(dados: PaginaPendenciasLocal): number {
+    return Math.max(1, Math.ceil(dados.total / dados.tamanho));
+  }
+
   detalhar(p: PendenciaLocal): void {
     if (this.salvando || this.carregando || this.exigeConsulta || !this.lista?.itens.includes(p)) return;
     this.selecionada = p;
     this.justificativa = '';
     this.erro = '';
     this.aviso = '';
+    afterNextRender(() => this.tituloDetalhe()?.nativeElement.focus(), { injector: this.injector });
   }
 
   get podeDecidir(): boolean {

@@ -1,0 +1,151 @@
+:host {
+    display: block;
+    color: #172b4d;
+}
+
+.admin-page {
+    max-width: 1260px;
+    margin-inline: auto;
+    padding: clamp(1rem, 3vw, 2.5rem);
+    display: grid;
+    gap: 1.25rem;
+}
+
+.admin-heading,
+.admin-card-header,
+.admin-filters,
+.admin-actions,
+.admin-pagination {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .75rem 1rem;
+    align-items: center;
+}
+
+.admin-heading h1 {
+    font-size: clamp(1.5rem, 4vw, 2rem);
+    font-weight: 800;
+    line-height: 1.15;
+}
+
+.admin-heading p, .admin-card-header p, .admin-disclosure > p {
+    color: #475569;
+    margin-top: .35rem;
+    line-height: 1.5;
+}
+
+.admin-icon {
+    display: grid;
+    place-items: center;
+    width: 3rem;
+    height: 3rem;
+    background: #eaf2ff;
+    color: #004aad;
+    border-radius: .75rem;
+    font-size: 1.35rem;
+}
+
+.admin-card {
+    min-width: 0;
+    background: #fff;
+    border: 1px solid #dce6f2;
+    border-radius: .85rem;
+    box-shadow: 0 2px 8px #172b4d0b;
+    overflow: hidden;
+}
+
+.admin-card h2, .admin-disclosure summary {
+    font-size: 1.125rem;
+    font-weight: 750;
+}
+
+.admin-card-header {
+    justify-content: space-between;
+    padding: 1rem 1.25rem;
+    border-bottom: 1px solid #dce6f2;
+}
+
+.admin-disclosure, .admin-filters, .admin-state, .admin-feedback {
+    padding: 1rem 1.25rem;
+}
+
+.admin-disclosure summary { cursor: pointer; }
+.admin-disclosure .admin-filters { padding-inline: 0; }
+.admin-disclosure .admin-actions { margin-top: .8rem; }
+.admin-filters { align-items: end; }
+.admin-filters label, .admin-field { display: grid; gap: .4rem; font-weight: 650; }
+
+.admin-filters input,
+.admin-filters select,
+.admin-field textarea {
+    min-height: 2.65rem;
+    max-width: 100%;
+    box-sizing: border-box;
+    border: 1px solid #a6b8ce;
+    border-radius: .45rem;
+    padding: .55rem .7rem;
+    font: inherit;
+    color: #172b4d;
+    background: #fff;
+}
+
+.admin-field textarea { resize: vertical; font-weight: 400; }
+.admin-state { background: #f4f8fd; color: #405472; line-height: 1.5; }
+.admin-feedback { background: #eaf7ee; color: #14532d; border-radius: .55rem; line-height: 1.5; }
+.admin-feedback.error { color: #991b1b; background: #fff1f2; }
+.admin-card > .admin-feedback { margin: .75rem 1.25rem; }
+
+.ui-button {
+    display: inline-flex;
+    min-height: 2.65rem;
+    align-items: center;
+    justify-content: center;
+    gap: .4rem;
+    border: 1px solid #b5c8e2;
+    border-radius: .5rem;
+    background: #fff;
+    padding: .5rem .85rem;
+    color: #00428f;
+    font: inherit;
+    font-weight: 700;
+    line-height: 1.25;
+    text-decoration: none;
+    cursor: pointer;
+}
+
+.ui-button.primary { background: #004aad; border-color: #004aad; color: #fff; }
+.ui-button.danger { border-color: #dba5a5; color: #991b1b; }
+.ui-button:disabled { opacity: .55; cursor: not-allowed; }
+.ui-button:not(:disabled):hover { box-shadow: inset 0 0 0 1px currentColor; }
+:where(button, a, input, select, textarea, summary, [tabindex]):focus-visible { outline: 3px solid #1768c7; outline-offset: 3px; }
+
+.admin-pagination {
+    justify-content: space-between;
+    padding: .8rem 1.25rem;
+    border-top: 1px solid #dce6f2;
+    font-variant-numeric: tabular-nums;
+}
+
+.audit-list { list-style: none; }
+.audit-item + .audit-item { border-top: 1px solid #e2eaf4; }
+.audit-item summary { padding: 1rem 1.25rem; cursor: pointer; }
+.audit-item summary:hover, .audit-item[open] summary { background: #f4f8fd; }
+.audit-item summary time { display: inline-block; margin-inline-start: .6rem; color: #475569; font-size: .875rem; }
+
+.audit-fields {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+    gap: .85rem 1.25rem;
+    padding: .9rem 1.25rem 1.25rem;
+}
+
+.audit-fields dt { color: #475569; font-size: .825rem; font-weight: 650; }
+.audit-fields dd { margin-top: .2rem; overflow-wrap: anywhere; white-space: pre-wrap; }
+.full-row { grid-column: 1 / -1; }
+.simple-record { display: grid; gap: .3rem; padding: .75rem 0; border-top: 1px solid #e2eaf4; overflow-wrap: anywhere; }
+
+@media (max-width: 560px) {
+    .admin-card-header, .admin-disclosure, .admin-state, .admin-feedback,
+    .admin-filters, .admin-pagination, .audit-item summary, .audit-fields { padding-inline: .9rem; }
+    .admin-filters label { flex: 1 1 100%; }
+}

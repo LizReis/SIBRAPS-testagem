@@ -370,8 +370,12 @@ export class Agenda implements OnInit, OnDestroy {
             agendamentos: this.agendamentos.filter((a) => a.dataAgendamento === d.iso)
         }));
     }
+    identificarDia(_: number, dia: { iso: string }): string { return dia.iso; }
+    identificarBloco(_: number, bloco: { hora: number }): number { return bloco.hora; }
+    identificarEvento(_: number, evento: AgendamentoDTO): number { return evento.id; }
+
     get resumoSituacoesCompleto(): {
-        situacao: string;label: string;total: number
+        situacao: string;label: string;total: number;classes: string[]
     } [] {
         const c = new Map < string,
             number > ();
@@ -379,20 +383,54 @@ export class Agenda implements OnInit, OnDestroy {
         return this.situacoesResumo.map((situacao) => ({
             situacao,
             label: this.labelSituacao(situacao),
+            classes: [this.classeSituacao(situacao), this.classePadraoSituacao(situacao)],
             total: c.get(situacao) ?? 0
         }));
     }
 
-    get resumoCanonico(): { label: string; total: number }[] {
-        const reservas = ['AGENDADA', 'REMARCADA', 'CANCELADA', 'SUBSTITUIDA', null] as const;
-        const frequencias = ['NAO_REGISTRADA', 'PRESENTE', 'FALTOU', null] as const;
+    private readonly situacoesReserva = ['AGENDADA', 'REMARCADA', 'CANCELADA', 'SUBSTITUIDA', null] as const;
+    private readonly situacoesFrequencia = ['NAO_REGISTRADA', 'PRESENTE', 'FALTOU', null] as const;
+
+    private readonly aparenciaReserva = {
+        AGENDADA: 'AGENDADO', REMARCADA: 'REMARCADO', CANCELADA: 'CANCELADO', SUBSTITUIDA: 'REMARCADO_ORIGEM',
+    } as const;
+
+    classesReserva(situacao: AgendamentoDTO['situacaoReserva']): string[] {
+        const chave = situacao ? this.aparenciaReserva[situacao] : '';
+        return [this.classeSituacao(chave), this.classePadraoSituacao(chave)];
+    }
+
+    classesFrequencia(frequencia: AgendamentoDTO['frequenciaAssistencial']): string[] {
+        if (frequencia === 'PRESENTE' || frequencia === 'FALTOU') {
+            return [this.classeSituacao(frequencia), this.classePadraoSituacao(frequencia)];
+        }
+        return ['status-neutro', frequencia === 'NAO_REGISTRADA' ? 'pattern-nao-registrada' : 'pattern-nao-confirmada'];
+    }
+
+    get legendaVisual(): { label: string; classes: string[]; descricao?: string | null }[] {
+        if (!this.contratoExperimental) {
+            return this.situacoesLegenda.map(situacao => ({
+                label: this.labelSituacao(situacao),
+                classes: [this.classeSituacao(situacao), this.classePadraoSituacao(situacao)],
+                descricao: this.descricaoSituacao(situacao),
+            }));
+        }
         return [
-            ...reservas.map(situacao => ({
+            ...this.situacoesReserva.map(situacao => ({ label: `Reserva: ${rotuloReserva(situacao)}`, classes: this.classesReserva(situacao) })),
+            ...this.situacoesFrequencia.map(frequencia => ({ label: `Frequência: ${rotuloFrequencia(frequencia)}`, classes: this.classesFrequencia(frequencia) })),
+        ];
+    }
+
+    get resumoCanonico(): { label: string; total: number; classes: string[] }[] {
+        return [
+            ...this.situacoesReserva.map(situacao => ({
                 label: `Reserva: ${rotuloReserva(situacao)}`,
+                classes: this.classesReserva(situacao),
                 total: this.agendamentos.filter(a => (a.situacaoReserva ?? null) === situacao).length,
             })),
-            ...frequencias.map(frequencia => ({
+            ...this.situacoesFrequencia.map(frequencia => ({
                 label: `Frequência: ${rotuloFrequencia(frequencia)}`,
+                classes: this.classesFrequencia(frequencia),
                 total: this.agendamentos.filter(a => (a.frequenciaAssistencial ?? null) === frequencia).length,
             })),
         ];

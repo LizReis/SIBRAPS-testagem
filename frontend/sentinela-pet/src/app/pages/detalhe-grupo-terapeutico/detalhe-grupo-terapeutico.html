@@ -5,7 +5,7 @@
   @if (sucesso) { <div class="message success" role="status">{{ sucesso }}</div> }
   @if (!carregando && grupo && sessao) {
     <header class="page-header"><div><h1>Gerenciar grupo terapêutico</h1><p>Acompanhe a sessão, gerencie os inscritos e registre a ocorrência do grupo.</p></div>
-      <div class="header-actions"><button type="button" class="edit-button" *ngIf="grupo.ativo && usuarioAtual" (click)="novaSessaoAberta = true; erro = ''">Adicionar sessão</button><a *ngIf="podeGerirGrupo" class="edit-button" [routerLink]="['/grupos-terapeuticos/editar', grupoId]" [queryParams]="{sessao: sessaoId, data: sessao.dataSessao}"><i class="bi bi-pencil" aria-hidden="true"></i> Editar grupo</a><span class="status" [class]="'status '+sessao.statusExibicao.toLowerCase()"><i class="bi bi-calendar-check" aria-hidden="true"></i>{{ statusLabel() }}</span></div>
+      <div class="header-actions"><button type="button" class="edit-button" *ngIf="grupo.ativo && usuarioAtual" (click)="abrirNovaSessao($event)">Adicionar sessão</button><a *ngIf="podeGerirGrupo" class="edit-button" [routerLink]="['/grupos-terapeuticos/editar', grupoId]" [queryParams]="{sessao: sessaoId, data: sessao.dataSessao}"><i class="bi bi-pencil" aria-hidden="true"></i> Editar grupo</a><span class="status" [class]="'status '+sessao.statusExibicao.toLowerCase()"><i class="bi bi-calendar-check" aria-hidden="true"></i>{{ statusLabel() }}</span></div>
     </header>
 
     <section class="hero card" aria-label="Resumo do grupo">
@@ -167,20 +167,39 @@
   </section></div>
 }
 @if (novaSessaoAberta) {
-  <div class="dialog-backdrop"><section class="dialog" role="dialog" aria-modal="true" aria-labelledby="titulo-nova-sessao">
-    <h2 id="titulo-nova-sessao">Adicionar sessão ao grupo</h2>
-    <p>A sessão adicional não altera a recorrência. Os participantes podem ser incluídos no detalhe da nova sessão.</p>
-    <label>Data <input type="date" [(ngModel)]="dataNovaSessao" [disabled]="salvando || !!dataCriacaoIncerta" required></label>
-    <label>Horário <input type="time" [(ngModel)]="horaNovaSessao" [disabled]="salvando || !!dataCriacaoIncerta"></label>
-    <p>Sem horário informado, vale o horário padrão do grupo.</p>
-    @if (erro) { <p class="message error" role="alert">{{ erro }}</p> }
-    @if (sucesso) { <p role="status">{{ sucesso }}</p> }
-    <footer><button type="button" (click)="novaSessaoAberta=false" [disabled]="salvando">Voltar</button>
-      @if (dataCriacaoIncerta) {
-        <button type="button" (click)="conferirSessaoAdicional()" [disabled]="salvando">Conferir sessões da data</button>
-      } @else {
-        <button type="button" class="primary" (click)="criarSessaoAdicional()" [disabled]="salvando || sessaoDesatualizada || !dataNovaSessao">Criar sessão</button>
-      }
-    </footer>
-  </section></div>
+  <dialog [appDialog]="gatilhoNovaSessao" class="ui-dialog" aria-labelledby="titulo-nova-sessao" aria-describedby="descricao-nova-sessao"
+    [attr.aria-busy]="salvando" (cancel)="$event.preventDefault(); !salvando && (novaSessaoAberta = false)">
+    <header>
+      <span class="ui-dialog-icon" aria-hidden="true"><i class="bi bi-calendar-plus"></i></span>
+      <div>
+        <h2 id="titulo-nova-sessao">Adicionar sessão ao grupo</h2>
+        <p id="descricao-nova-sessao">Crie uma ocorrência extra sem alterar a recorrência do grupo.</p>
+      </div>
+    </header>
+    <form (ngSubmit)="dataCriacaoIncerta ? conferirSessaoAdicional() : criarSessaoAdicional()">
+      <div class="ui-dialog-body">
+        <div class="ui-dialog-fields">
+          <label for="data-nova-sessao">Data da sessão
+            <input id="data-nova-sessao" name="data" type="date" [(ngModel)]="dataNovaSessao" [disabled]="salvando || !!dataCriacaoIncerta" required autofocus>
+          </label>
+          <div class="ui-dialog-field">
+            <label for="hora-nova-sessao">Horário (opcional)</label>
+            <input id="hora-nova-sessao" name="horario" type="time" [(ngModel)]="horaNovaSessao" [disabled]="salvando || !!dataCriacaoIncerta" aria-describedby="ajuda-hora-sessao">
+            <small id="ajuda-hora-sessao">Em branco, usa o horário padrão do grupo.</small>
+          </div>
+        </div>
+        <p class="ui-dialog-note">Depois de criar a ocorrência, abra a sessão para gerenciar seus participantes.</p>
+        @if (erro) { <p class="ui-dialog-error" role="alert">{{ erro }}</p> }
+        @if (sucesso) { <p role="status">{{ sucesso }}</p> }
+      </div>
+      <footer>
+        <button type="button" (click)="novaSessaoAberta=false" [disabled]="salvando">Voltar</button>
+        @if (dataCriacaoIncerta) {
+          <button type="submit" class="primary" [disabled]="salvando">Conferir sessões da data</button>
+        } @else {
+          <button type="submit" class="primary" [disabled]="salvando || sessaoDesatualizada || !dataNovaSessao">{{ salvando ? 'Criando sessão…' : 'Criar sessão' }}</button>
+        }
+      </footer>
+    </form>
+  </dialog>
 }

@@ -177,17 +177,107 @@ try {
   await fase('pendências abaixo de Relatórios somente para administradores', async () => {
     const menu = admin.page.getByRole('navigation', { name: 'Menu principal' });
     await menu.getByRole('link', { name: 'Pendências clínicas' }).waitFor();
-    assert.deepEqual((await menu.getByRole('link').allTextContents()).slice(-2).map(t => t.trim()),
-      ['Relatórios', 'Pendências clínicas']);
+    assert.deepEqual((await menu.getByRole('link').allTextContents()).slice(-3).map(t => t.trim()),
+      ['Relatórios', 'Pendências clínicas', 'Auditoria']);
     await Promise.all([resposta(admin.page, 'GET', '/api/relatorios/pendencias', 200),
       menu.getByRole('link', { name: 'Pendências clínicas' }).click()]);
     await admin.page.getByRole('heading', { name: 'Pendências clínicas' }).waitFor();
     for (const pessoa of [profissional, recepcao]) {
       assert.equal(await pessoa.page.getByRole('link', { name: 'Pendências clínicas' }).count(), 0);
+      assert.equal(await pessoa.page.getByRole('link', { name: 'Auditoria', exact: true }).count(), 0);
       await pessoa.consulta('/api/relatorios/pendencias', 403);
     }
   });
   await admin.page.screenshot({ path: resolve(output, 'pendencias-administrador.png') });
+  await fase('agenda usa a mesma textura nos eventos, no resumo e na legenda', async () => {
+    const p = admin.page;
+    await p.goto(base + '/agenda');
+    await p.getByRole('button', { name: 'Selecionar 2026-11-25', exact: true }).click();
+    const marca = 'pattern-agendado';
+    const textura = locator => locator.evaluate(elemento => getComputedStyle(elemento).backgroundImage);
+    const lenda = p.locator('.legend-card .legend-item').filter({ hasText: 'Reserva: Agendada' });
+    await lenda.locator('.' + marca).waitFor();
+    const esperado = await textura(lenda.locator('.' + marca));
+    assert.match(esperado, /gradient/);
+    const resumo = p.locator('.summary-line').filter({ hasText: 'Reserva: Agendada' });
+    assert.equal(await textura(resumo.locator('.' + marca)), esperado);
+    assert.equal(await resumo.locator('strong').textContent(), '1');
+    for (const [modo, seletor] of [['Dia', '.day-view'], ['Semana', '.week-view'], ['Mês', '.month-view']]) {
+      await p.getByRole('button', { name: modo, exact: true }).click();
+      await p.waitForFunction(({ seletor, marca, esperado }) => {
+        const indicador = document.querySelector(seletor + ' .' + marca);
+        return indicador && getComputedStyle(indicador).backgroundImage === esperado;
+      }, { seletor, marca, esperado });
+    }
+    await p.getByRole('button', { name: 'Dia', exact: true }).click();
+    await p.locator('.day-view .' + marca).waitFor();
+    const comandos = p.getByRole('button', { name: '+ Novo Atendimento', exact: true });
+    assert(await comandos.evaluate(elemento => elemento.getBoundingClientRect().right <= innerWidth));
+    await p.screenshot({ path: resolve(output, 'agenda-texturas.png'), fullPage: true });
+  });
+  await fase('auditoria administrativa separada do resumo operacional', async () => {
+    const p = admin.page;
+    await p.goto(base + '/painel');
+    const painel = p.locator('app-busca-ativa-local');
+    await painel.getByRole('link', { name: 'Ver auditoria' }).waitFor();
+    assert.equal(await painel.locator('.audit-item').count(), 0);
+    await painel.getByRole('link', { name: 'Ver auditoria' }).click();
+    await p.getByRole('heading', { name: 'Auditoria', exact: true }).waitFor();
+    await p.locator('.audit-item summary').first().click();
+    await p.getByText('Identificador do evento', { exact: true }).first().waitFor();
+    await p.setViewportSize({ width: 390, height: 844 });
+    await p.waitForFunction(() => document.querySelector('.menu-button')?.getAttribute('aria-expanded') === 'false');
+    assert(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await p.screenshot({ path: resolve(output, 'auditoria-390px.png'), animations: 'disabled' });
+    await p.goto(base + '/pendencias-clinicas');
+    await p.getByText('Nenhuma solicitação nesta página.', { exact: true }).waitFor();
+    assert(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await p.screenshot({ path: resolve(output, 'pendencias-390px.png'), animations: 'disabled' });
+  });
+  await fase('modais mantêm foco, ações e campos em tela estreita', async () => {
+    const p = admin.page;
+    await p.goto(base + '/pacientes/detalhes/' + cadastro.paciente + '?vinculo=' + cadastro.vinculo);
+    const abrirAcompanhamento = p.getByRole('button', { name: 'Configurar acompanhamento' });
+    await abrirAcompanhamento.focus();
+    await abrirAcompanhamento.press('Enter');
+    const acompanhamento = p.getByRole('dialog', { name: 'Configurar acompanhamento' });
+    await acompanhamento.waitFor();
+    await p.waitForFunction(() => document.activeElement?.id === 'modalidade-acompanhamento');
+    await p.keyboard.press('Escape');
+    await acompanhamento.waitFor({ state: 'hidden' });
+    await p.waitForFunction(() => document.activeElement?.textContent?.trim() === 'Configurar acompanhamento');
+    await abrirAcompanhamento.click();
+    const salvar = acompanhamento.getByRole('button', { name: 'Salvar acompanhamento' });
+    await p.waitForFunction(() => !document.querySelector('#referencia-acompanhamento')?.disabled);
+    await p.screenshot({ path: resolve(output, 'acompanhamento-390px.png'), animations: 'disabled' });
+    await Promise.all([resposta(p, 'PATCH', '/api/pacientes/' + cadastro.paciente + '/vinculos/' + cadastro.vinculo + '/acompanhamento', 200), salvar.click()]);
+
+    const grupo = await admin.consulta('/api/grupos', 200, {
+      tema: 'Grupo sintético de organização visual', coordenadorId: profissional.me.idPublico, recorrencia: 'UNICA',
+      dataPrimeiraSessao: '2026-11-25', horario: '10:00', participantesIds: [cadastro.paciente],
+    });
+    await p.goto(base + '/grupos-terapeuticos/detalhes/' + grupo.grupo + '/sessao/' + grupo.sessoes[0]);
+    const abrirSessao = p.getByRole('button', { name: 'Adicionar sessão', exact: true });
+    await abrirSessao.click();
+    const sessao = p.getByRole('dialog', { name: 'Adicionar sessão ao grupo' });
+    await sessao.waitFor();
+    await p.waitForFunction(() => document.activeElement?.id === 'data-nova-sessao');
+    await sessao.getByText('Crie uma ocorrência extra sem alterar a recorrência do grupo.', { exact: true }).waitFor();
+    await p.screenshot({ path: resolve(output, 'sessao-extra-390px.png'), animations: 'disabled' });
+    await p.keyboard.press('Escape');
+    await sessao.waitFor({ state: 'hidden' });
+    await p.waitForFunction(() => document.activeElement?.textContent?.trim() === 'Adicionar sessão');
+    await abrirSessao.click();
+    const criar = sessao.getByRole('button', { name: 'Criar sessão' });
+    assert(await criar.isDisabled());
+    await sessao.getByLabel('Data da sessão').fill('2026-11-26');
+    await Promise.all([resposta(p, 'POST', '/api/grupos/sessoes', 200), criar.click()]);
+    await p.waitForURL('**/grupos-terapeuticos?*');
+    assert.equal((await admin.consulta('/api/grupos/' + grupo.grupo)).recorrencia, 'UNICA');
+    const extras = await admin.consulta('/api/grupos/sessoes?dataInicio=2026-11-26&dataFim=2026-11-26');
+    assert(extras.some(extra => extra.grupoId === grupo.grupo && extra.dataSessao === '2026-11-26'));
+  });
+
 } finally {
   await writeFile(resolve(output, 'resultado.json'), JSON.stringify(fases, null, 2));
   await browser.close();

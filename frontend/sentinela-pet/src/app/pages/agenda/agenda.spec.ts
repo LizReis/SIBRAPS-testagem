@@ -165,11 +165,20 @@ describe('Agenda', () => {
     expect(component.podeRemarcar({ ...base, situacaoAtendimento: 'CANCELADO', situacaoReserva: 'CANCELADA' })).toBe(false);
     expect(component.podeRemarcar({ ...base, tipoAcompanhamento: 'GRUPO_TERAPEUTICO' })).toBe(false);
   });
+  it('usa os mesmos padrões na legenda, no resumo e nas reservas e frequências dos eventos', () => {
+    const component = criarComponente();
+    for (const item of component.resumoCanonico) {
+      expect(component.legendaVisual.find(legenda => legenda.label === item.label)?.classes).toEqual(item.classes);
+    }
+    expect(component.classesReserva('CANCELADA')).toContain('pattern-cancelado');
+    expect(component.classesFrequencia('NAO_REGISTRADA')).not.toEqual(component.classesFrequencia(null));
+  });
+
   it('preserva presença de reserva cancelada e distingue frequência inconclusiva', () => {
     const component = criarComponente();
     const cancelada: AgendamentoDTO = { ...base, situacaoReserva: 'CANCELADA', frequenciaAssistencial: 'PRESENTE' };
     component.agendamentos = [cancelada, { ...base, frequenciaAssistencial: null }];
-    expect(component.resumoCanonico).toEqual(expect.arrayContaining([
+    expect(component.resumoCanonico.map(({ label, total }) => ({ label, total }))).toEqual(expect.arrayContaining([
       { label: 'Reserva: Cancelada', total: 1 }, { label: 'Frequência: Presente', total: 1 },
       { label: 'Frequência: Não confirmada', total: 1 },
     ]));

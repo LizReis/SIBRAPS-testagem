@@ -72,6 +72,7 @@ export const routes: Routes = [
       { path: 'auditoria-correcoes/coletiva/:registro', component: AuditoriaCorrecoes, canActivate: [roleGuard], data: { roles: ['ADMINISTRADOR', 'PROFISSIONAL'], tipo: 'coletiva' } },
       { path: 'relatorios', loadComponent: () => import('./pages/relatorios/relatorios').then(m => m.Relatorios) },
       { path: 'pendencias-clinicas', loadComponent: () => import('./pages/pendencias-clinicas/pendencias-clinicas').then(m => m.PendenciasClinicas), canActivate: [roleGuard], data: { roles: ADMIN } },
+      { path: 'auditoria', loadComponent: () => import('./pages/auditoria/auditoria').then(m => m.Auditoria), canActivate: [roleGuard], data: { roles: ADMIN } },
     ],
   },
 ];

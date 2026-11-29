@@ -1151,7 +1151,7 @@ try {
     const recep=b.page;await recep.goto(base+'/painel');
     await itemBusca(recep,casosBusca[0].nome).getByText(casosBusca[0].texto,{exact:true}).waitFor();
     assert.equal(await secBusca(recep).getByRole('button',{name:'Registrar encaminhamento',exact:true}).count(),0);
-    assert.equal(await secBusca(recep).getByRole('button',{name:'Consultar auditoria',exact:true}).count(),0);
+    assert.equal(await secBusca(recep).getByRole('link',{name:'Ver auditoria',exact:true}).count(),0);
   });
   await step('encaminhamentos RNF17 são auditados sem alterar fatos clínicos',async()=>{
     const p=profB.page;
@@ -1195,8 +1195,12 @@ try {
     }
     await get(b,trilhaBusca,403);await get(profB,trilhaBusca,403);
     const q=adminB.page;await q.goto(base+'/painel');
-    await secBusca(q).getByRole('button',{name:'Consultar auditoria',exact:true}).click();
-    for(const {e} of encaminhamentos)await secBusca(q).getByText(e.descricao,{exact:true}).waitFor();
+    await secBusca(q).getByRole('link',{name:'Ver auditoria',exact:true}).click();
+    await q.getByRole('heading',{name:'Auditoria',exact:true}).waitFor();
+    for(const {e} of encaminhamentos){
+      await q.locator('details.audit-item').filter({hasText:e.descricao}).locator('summary').click();
+      await q.getByText(e.descricao,{exact:true}).waitFor();
+    }
     await shot(q,'busca-auditoria-encaminhamentos');
   });
   await step('RNF17 deduplica solicitações e recusa operações indevidas sem perder trilha',async()=>{

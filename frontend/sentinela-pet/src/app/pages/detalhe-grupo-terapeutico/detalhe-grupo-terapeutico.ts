@@ -1,3 +1,4 @@
+import { UiDialog } from '../../shared/ui-dialog';
 import { interpretarErroHttp } from '../../services/erro-http';
 import { contratoExperimental } from '../../services/configuracao-contrato';
 import { CommonModule } from '@angular/common';
@@ -16,9 +17,9 @@ type OpcaoOcorrencia = 'ocorreu' | 'cancelada';
 @Component({
   selector: 'app-detalhe-grupo-terapeutico',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink],
+  imports: [CommonModule, FormsModule, RouterLink, UiDialog],
   templateUrl: './detalhe-grupo-terapeutico.html',
-  styleUrl: './detalhe-grupo-terapeutico.css',
+  styleUrls: ['./detalhe-grupo-terapeutico.css', '../../shared/ui-dialog.css'],
 })
 export class DetalheGrupoTerapeutico implements OnInit {
   private readonly cdr = inject(ChangeDetectorRef);
@@ -35,6 +36,7 @@ export class DetalheGrupoTerapeutico implements OnInit {
   usuarioAtual?: UsuarioLogadoDTO;
   sessaoDesatualizada = false;
   novaSessaoAberta = false;
+  gatilhoNovaSessao: HTMLElement | null = null;
   dataNovaSessao = '';
   horaNovaSessao = '';
   dataCriacaoIncerta?: string;
@@ -187,6 +189,12 @@ export class DetalheGrupoTerapeutico implements OnInit {
       this.sessao = atualizada;
       this.sucesso = 'Frequência provisória salva para este participante. A ocorrência segue pendente.';
     });
+  }
+
+  abrirNovaSessao(evento: MouseEvent): void {
+    this.gatilhoNovaSessao = evento.currentTarget instanceof HTMLElement ? evento.currentTarget : null;
+    this.novaSessaoAberta = true;
+    this.erro = '';
   }
 
   criarSessaoAdicional(): void {

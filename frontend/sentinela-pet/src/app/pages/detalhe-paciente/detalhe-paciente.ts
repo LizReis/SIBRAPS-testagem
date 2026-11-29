@@ -1,3 +1,4 @@
+import { UiDialog } from '../../shared/ui-dialog';
 import { interpretarErroHttp } from '../../services/erro-http';
 import {
     CommonModule
@@ -34,9 +35,9 @@ import { podeCriarAgendamento, podeEditarPaciente } from '../../auth/permissoes'
 @Component({
     selector: 'app-detalhe-paciente',
     standalone: true,
-    imports: [CommonModule, FormsModule, RouterLink],
+    imports: [CommonModule, FormsModule, RouterLink, UiDialog],
     templateUrl: './detalhe-paciente.html',
-    styleUrl: './detalhe-paciente.css'
+    styleUrls: ['./detalhe-paciente.css', '../../shared/ui-dialog.css']
 })
 export class DetalhePaciente implements OnInit {
     detalhe?: PacienteDetalhe;
@@ -50,6 +51,7 @@ export class DetalhePaciente implements OnInit {
     modalidade = '';
     referencia: string | null | undefined;
     referenciasDisponiveis = false;
+    gatilhoConfiguracao: HTMLElement | null = null;
     referencias: UsuarioReferencia[] = [];
     motivoReativacao = '';
     private readonly cdr = inject(ChangeDetectorRef);
@@ -167,9 +169,10 @@ export class DetalhePaciente implements OnInit {
         })
     }
 
-    abrirAcaoAdministrativa(acao: 'configurar' | 'reativar' | 'inativar'): void {
+    abrirAcaoAdministrativa(acao: 'configurar' | 'reativar' | 'inativar', evento?: MouseEvent): void {
         if (this.salvando || this.carregando || this.vinculoDesatualizado || !this.podeAdministrar || !this.p?.local) return;
         this.acaoAdministrativa = acao;
+        this.gatilhoConfiguracao = evento?.currentTarget instanceof HTMLElement ? evento.currentTarget : null;
         this.erroModal = '';
         this.modalidade = this.p?.tipoAcompanhamento ?? '';
         this.referencia = this.detalhe?.referenciaInconclusiva
@@ -177,9 +180,16 @@ export class DetalhePaciente implements OnInit {
         this.referenciasDisponiveis = false;
         this.referencias = [];
         this.motivoReativacao = '';
-        if (acao === 'configurar') this.profissionais?.listarElegiveisParaReferencia().subscribe({
-            next: referencias => { this.referencias = referencias; this.referenciasDisponiveis = true; },
-            error: () => this.erroModal = 'Não foi possível consultar profissionais de referência.',
+        if (acao === 'configurar') this.profissionais?.listarElegiveisParaReferencia().pipe(takeUntilDestroyed(this.destroy)).subscribe({
+            next: referencias => {
+                this.referencias = referencias;
+                this.referenciasDisponiveis = true;
+                this.cdr.markForCheck();
+            },
+            error: () => {
+                this.erroModal = 'Não foi possível consultar profissionais de referência.';
+                this.cdr.markForCheck();
+            },
         });
     }
 
@@ -262,7 +272,7 @@ export class DetalhePaciente implements OnInit {
         this.router.navigate(['/pacientes/detalhes', this.id, 'historico'])
     }
     @HostListener('document:keydown.escape') escape() {
-        if (this.salvando) return;
+        if (this.salvando || this.acaoAdministrativa === 'configurar') return;
         this.modal = '';
         this.acaoAdministrativa = '';
     }

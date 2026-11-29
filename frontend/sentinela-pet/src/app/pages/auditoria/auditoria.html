@@ -1,0 +1,79 @@
+<main class="admin-page" aria-labelledby="titulo-auditoria">
+  <header class="admin-heading">
+    <div class="admin-icon" aria-hidden="true"><i class="bi bi-journal-text"></i></div>
+    <div><h1 id="titulo-auditoria">Auditoria</h1><p>Consulte as ações e os registros administrativos da sua unidade.</p></div>
+  </header>
+
+  <section class="admin-card" aria-labelledby="titulo-trilha" [attr.aria-busy]="carregando">
+    <header class="admin-card-header">
+      <div><h2 id="titulo-trilha">Busca ativa</h2><p>Consultas, visualizações de alertas e encaminhamentos.</p></div>
+      <button type="button" class="ui-button" (click)="carregar(pagina)" [disabled]="carregando"><i class="bi bi-arrow-clockwise" aria-hidden="true"></i> Atualizar</button>
+    </header>
+    @if (carregando) { <p class="admin-state" role="status">Consultando auditoria…</p> }
+    @if (erro) { <p class="admin-feedback error" role="alert">{{ erro }}</p> }
+    @if (eventos; as dados) {
+      <div class="audit-list">
+        @for (evento of dados.content; track evento.id) {
+          <details class="audit-item">
+            <summary><strong>{{ rotuloEvento(evento.tipoEvento) }}</strong><time [attr.datetime]="evento.ocorridoEm">{{ evento.ocorridoEm | date:'dd/MM/yyyy HH:mm' }}</time></summary>
+            <dl class="audit-fields">
+              <div><dt>Perfil</dt><dd>{{ evento.perfil }}</dd></div>
+              @if (evento.usuarioId) { <div><dt>Autor</dt><dd>{{ evento.usuarioId }}</dd></div> }
+              @if (evento.unidade) { <div><dt>Unidade de origem</dt><dd>{{ evento.unidade }}</dd></div> }
+              @if (evento.pacienteId) { <div><dt>Identificador do paciente</dt><dd>{{ evento.pacienteId }}</dd></div> }
+              @if (evento.situacao) { <div><dt>Situação registrada</dt><dd>{{ evento.situacao }}</dd></div> }
+              @if (evento.destino) { <div><dt>Destino</dt><dd>{{ evento.destino }}</dd></div> }
+              @if (evento.quantidade != null) { <div><dt>Quantidade registrada</dt><dd>{{ evento.quantidade }}</dd></div> }
+              @if (evento.pacienteId) { <div><dt>Risco registrado</dt><dd>{{ evento.risco ?? 'Não confirmado' }}</dd></div> }
+              @if (evento.gatilhoConfirmado != null) { <div><dt>Gatilho confirmado</dt><dd>{{ evento.gatilhoConfirmado ? 'Sim' : 'Não' }}</dd></div> }
+              @if (evento.indicadoresPendentes != null) { <div><dt>Indicadores pendentes</dt><dd>{{ evento.indicadoresPendentes ? 'Sim' : 'Não' }}</dd></div> }
+              @if (evento.situacaoRua != null) { <div><dt>Situação de rua</dt><dd>{{ evento.situacaoRua ? 'Sim' : 'Não' }}</dd></div> }
+              <div><dt>Identificador do evento</dt><dd>{{ evento.id }}</dd></div>
+              @if (evento.idRequisicao) { <div><dt>Identificador da solicitação</dt><dd>{{ evento.idRequisicao }}</dd></div> }
+              @if (evento.descricao) { <div class="full-row"><dt>Descrição</dt><dd>{{ evento.descricao }}</dd></div> }
+            </dl>
+          </details>
+        } @empty { <p class="admin-state">Nenhum evento nesta página.</p> }
+      </div>
+      @if (dados.totalPages > 1 || pagina > 0) {
+        <nav class="admin-pagination" aria-label="Paginação da auditoria">
+          <button type="button" class="ui-button" [disabled]="pagina === 0" (click)="carregar(pagina - 1)">Anterior</button>
+          <span aria-live="polite">Página {{ pagina + 1 }} de {{ dados.totalPages }}</span>
+          <button type="button" class="ui-button" [disabled]="pagina + 1 >= dados.totalPages" (click)="carregar(pagina + 1)">Próxima</button>
+        </nav>
+      }
+    }
+  </section>
+
+  <details class="admin-card admin-disclosure">
+    <summary>Ocorrências de entrega de alertas (RF26)</summary>
+    <p>Consulte reservas e entregas incertas já registradas para a data selecionada.</p>
+    <form class="admin-filters" (ngSubmit)="consultarOcorrencias()">
+      <label>Data da ocorrência<input type="date" name="dia" [(ngModel)]="dia" [disabled]="consultandoOcorrencias" required></label>
+      <button class="ui-button primary" type="submit" [disabled]="!dia || consultandoOcorrencias">Consultar</button>
+    </form>
+    @if (consultandoOcorrencias) { <p role="status">Consultando ocorrências…</p> }
+    @if (erroOcorrencias) { <p class="admin-feedback error" role="alert">{{ erroOcorrencias }}</p> }
+    @if (ocorrencias; as dados) {
+      <ul class="audit-list">
+        @for (ocorrencia of dados; track ocorrencia.destinatario) {
+          <li class="simple-record">
+            <strong>{{ ocorrencia.estado === 'INCERTA' ? 'Entrega incerta' : 'Entrega reservada' }}</strong>
+            <span>{{ ocorrencia.dia | date:'dd/MM/yyyy' }} · {{ ocorrencia.revisado ? 'Revisada' : 'Aguardando revisão' }}</span>
+            <span>Identificador do destinatário {{ ocorrencia.destinatario }}</span>
+          </li>
+        } @empty { <li class="admin-state">Nenhuma ocorrência para a data consultada.</li> }
+      </ul>
+    }
+  </details>
+
+  <section class="admin-card admin-disclosure" aria-labelledby="titulo-outras-trilhas">
+    <h2 id="titulo-outras-trilhas">Correções e revisões clínicas</h2>
+    <p>Abra o atendimento, a sessão ou a pendência para consultar a trilha do registro.</p>
+    <nav class="admin-actions" aria-label="Acessos às auditorias por registro">
+      <a class="ui-button" routerLink="/agenda">Agenda</a>
+      <a class="ui-button" routerLink="/grupos-terapeuticos">Grupos terapêuticos</a>
+      <a class="ui-button" routerLink="/pendencias-clinicas">Pendências clínicas</a>
+    </nav>
+  </section>
+</main>

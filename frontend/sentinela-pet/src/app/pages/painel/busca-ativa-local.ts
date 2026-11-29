@@ -1,41 +1,24 @@
 import { interpretarErroHttp } from '../../services/erro-http';
-import { DatePipe } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
 import { ChangeDetectorRef, Component, DestroyRef, inject, OnInit } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
-import { Router } from '@angular/router';
-import { finalize, Subscription } from 'rxjs';
+import { Router, RouterLink } from '@angular/router';
+import { finalize } from 'rxjs';
 import { raizClinica } from '../../services/configuracao-contrato';
 import { AlertaLocal, BuscaLocal, rotuloFaltasLocal, rotuloRiscoLocal } from '../../services/contrato-clinico-local';
 import { UsuarioLogadoService } from '../../services/usuario-logado-service';
 
-interface EventoAuditoria {
-  id: string;
-  tipoEvento: string;
-  ocorridoEm: string;
-  perfil: string;
-  destino: string | null;
-  descricao?: string | null;
-  pacienteId?: string | null;
-  usuarioId?: string;
-  situacao?: string;
-  quantidade?: number;
-  unidade?: string;
-  idRequisicao?: string;
-  risco?: string | null;
-  gatilhoConfirmado?: boolean;
-  indicadoresPendentes?: boolean;
-  situacaoRua?: boolean;
-}
-
 @Component({
   selector: 'app-busca-ativa-local',
-  imports: [FormsModule, DatePipe],
+  imports: [FormsModule, RouterLink],
   templateUrl: './busca-ativa-local.html',
   styles: [`
     :host { display: block; margin-block: 1.5rem; }
     section { padding: 1rem; border: 1px solid #d7dce3; border-radius: .75rem; }
+    .busca-cabecalho { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: .5rem 1rem; }
+    .busca-cabecalho a { color: #004aad; font-weight: 700; }
+    .alertas { list-style: none; }
     li { margin-block: .75rem; }
     label { display: block; margin-block: .5rem; }
     input, textarea { display: block; max-width: 100%; }
@@ -60,13 +43,8 @@ export class BuscaAtivaLocal implements OnInit {
   selecionado?: AlertaLocal;
   destino = '';
   descricao = '';
-  auditoria?: {content: EventoAuditoria[]; totalPages: number};
-  pagina = 0;
   private requisicaoLista?: string;
-  private consultaAuditoria?: Subscription;
   exigeConsulta = false;
-  consultandoAuditoria = false;
-  erroAuditoria = '';
   pendente?: {alerta:AlertaLocal; acao:'visualizacao'|'encaminhamento'; dados:object; requisicao:string; sucesso:()=>void};
   get bloqueado(): boolean { return this.registrando || this.consultando || this.exigeConsulta || !!this.pendente; }
   get encaminhamentoValido(): boolean {
@@ -84,7 +62,6 @@ export class BuscaAtivaLocal implements OnInit {
       },
       error: () => {
         this.podeEncaminhar = this.podeAuditar = false;
-        this.invalidarAuditoria();
         this.cdr.markForCheck();
       },
     });
@@ -133,20 +110,6 @@ export class BuscaAtivaLocal implements OnInit {
       });
   }
 
-  carregarAuditoria(pagina: number) {
-    if (!this.podeAuditar || pagina < 0 || this.consultandoAuditoria || this.registrando || this.pendente) return;
-    this.consultandoAuditoria = true;
-    this.auditoria = undefined;
-    this.erroAuditoria = '';
-    this.consultaAuditoria = this.http.get<{content: EventoAuditoria[]; totalPages: number}>(`${raizClinica}/auditoria/busca-ativa`,
-      {params: {pagina}}).pipe(takeUntilDestroyed(this.destroy),finalize(()=>{
-        this.consultandoAuditoria=false;this.cdr.markForCheck();
-      })).subscribe({
-      next: dados => { if(this.podeAuditar){this.auditoria = dados; this.pagina = pagina;} },
-      error: e => this.erroAuditoria = interpretarErroHttp(e,{padrao:'Não foi possível consultar a auditoria da unidade.'}).mensagem,
-    });
-  }
-
   private registrar(alerta: AlertaLocal, acao: 'visualizacao'|'encaminhamento', dados: object, sucesso: () => void) {
     if (this.bloqueado || !this.busca?.alertas.includes(alerta) ||
         (acao==='encaminhamento' && (!this.podeEncaminhar || alerta.acao==='REVISAO_HISTORICA'))) return;
@@ -160,13 +123,6 @@ export class BuscaAtivaLocal implements OnInit {
       (this.pendente.acao==='visualizacao' || this.podeEncaminhar)) this.enviarPendente();
   }
 
-  private invalidarAuditoria(): void {
-    this.consultaAuditoria?.unsubscribe();
-    this.auditoria = undefined;
-    this.erroAuditoria = '';
-    this.consultandoAuditoria = false;
-  }
-
   private recusaDefinitiva(erro: {status?: number} | null | undefined): boolean {
     const status = erro?.status;
     return typeof status === 'number' && status >= 400 && status < 500 && status !== 408 && status !== 429;
@@ -176,7 +132,6 @@ export class BuscaAtivaLocal implements OnInit {
     const p=this.pendente;
     if(!p||this.registrando)return;
     this.registrando=true;this.erro='';
-    this.invalidarAuditoria();
     this.http.post(
       `${raizClinica}/pacientes/${p.alerta.idPublico}/vinculos/${p.alerta.vinculo}/busca-ativa/${p.acao}`,
       {...p.dados,version:p.alerta.versao,requisicao:p.requisicao})

@@ -1,5 +1,8 @@
 <section aria-labelledby="busca-local">
-  <h2 id="busca-local">Busca ativa da unidade</h2>
+  <header class="busca-cabecalho">
+    <h2 id="busca-local">Busca ativa da unidade</h2>
+    @if (podeAuditar) { <a routerLink="/auditoria">Ver auditoria</a> }
+  </header>
   <p>O encaminhamento registra uma ação na auditoria; não confirma visita realizada nem envia dados a serviços externos.</p>
   <button type="button" (click)="carregar()" [disabled]="consultando || registrando || !!pendente">Atualizar alertas</button>
   @if (consultando) { <p role="status">Consultando alertas…</p> }
@@ -12,11 +15,12 @@
     <p role="status">Atualize os alertas antes de outra operação. A atualização limpa o rascunho.</p>
   }
   @if (busca; as dados) {
+    @if (dados.alertas.length) { <p><strong>{{ dados.alertas.length }}</strong> {{ dados.alertas.length === 1 ? 'alerta confirmado' : 'alertas confirmados' }}.</p> }
     @if (dados.selecaoIndeterminada || dados.estadoNaoConfirmado) {
       <p>{{ dados.selecaoIndeterminada }} seleção(ões) inconclusiva(s) · {{ dados.estadoNaoConfirmado }} estado(s) não confirmado(s).</p>
     }
     @if (!dados.alertas.length) { <p>Nenhum alerta confirmado.</p> }
-    <ul>
+    <ul class="alertas">
       @for (alerta of dados.alertas; track alerta.vinculo) {
         <li>
           <strong>{{ alerta.nome }}</strong> · {{ risco(alerta.classificacaoRisco) }} · Faltas {{ faltas(alerta.faltasConsecutivas) }}
@@ -39,35 +43,5 @@
       <button type="button" (click)="selecionado = undefined" [disabled]="bloqueado">Cancelar</button>
       <button type="submit" [disabled]="!encaminhamentoValido">Salvar encaminhamento</button>
     </form>
-  }
-  @if (podeAuditar) {
-    <button type="button" (click)="carregarAuditoria(0)" [disabled]="consultandoAuditoria || registrando || !!pendente">Consultar auditoria</button>
-    @if (consultandoAuditoria) { <p role="status">Consultando auditoria…</p> }
-    @if (erroAuditoria) { <p role="alert">{{ erroAuditoria }}</p> }
-    @if (auditoria; as dados) {
-      <ul>
-        @for (evento of dados.content; track evento.id) {
-          <li>{{ evento.ocorridoEm | date:'dd/MM/yyyy HH:mm' }} · {{ evento.tipoEvento.replaceAll('_', ' ') }} · {{ evento.perfil }} {{ evento.destino }}
-            @if (evento.pacienteId) { <p>Paciente (identificador): {{ evento.pacienteId }}</p> }
-            @if (evento.usuarioId) { <p>Autor (identificador): {{ evento.usuarioId }}</p> }
-            @if (evento.situacao) { <p>Situação registrada: {{ evento.situacao }}</p> }
-            @if (evento.descricao) { <p>{{ evento.descricao }}</p> }
-            @if (evento.unidade) { <p>Unidade de origem: {{ evento.unidade }}</p> }
-            @if (evento.quantidade !== undefined) { <p>Quantidade registrada: {{ evento.quantidade }}</p> }
-            @if (evento.idRequisicao) { <p>Identificador da solicitação: {{ evento.idRequisicao }}</p> }
-            @if (evento.pacienteId) {
-              <p>Risco registrado: {{ evento.risco ?? 'Não confirmado' }}
-                @if (evento.gatilhoConfirmado !== undefined) { · Gatilho confirmado: {{ evento.gatilhoConfirmado ? 'Sim' : 'Não' }} }
-                @if (evento.indicadoresPendentes !== undefined) { · Indicadores pendentes: {{ evento.indicadoresPendentes ? 'Sim' : 'Não' }} }
-              </p>
-            }
-          </li>
-        } @empty {
-          <li>Nenhum evento nesta página.</li>
-        }
-      </ul>
-      <button type="button" (click)="carregarAuditoria(pagina - 1)" [disabled]="pagina === 0">Anterior</button>
-      <button type="button" (click)="carregarAuditoria(pagina + 1)" [disabled]="pagina + 1 >= dados.totalPages">Próxima</button>
-    }
   }
 </section>

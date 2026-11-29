@@ -1,0 +1,40 @@
+.totais-pendencias {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: .75rem;
+}
+.total-pendencias { padding: .9rem 1.15rem; }
+.total-pendencias dt { display: flex; gap: .45rem; align-items: center; color: #405472; font-weight: 650; }
+.total-pendencias dt i { color: #004aad; }
+.total-pendencias dd { margin-top: .5rem; font-size: 1.8rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+
+.table-wrapper { overflow-x: auto; }
+.table-wrapper:focus-visible { outline-offset: -3px; }
+table { border-collapse: collapse; width: 100%; }
+th, td { padding: .8rem .9rem; text-align: start; vertical-align: middle; }
+th { color: #364c6b; background: #eff5fc; font-weight: 750; font-size: .825rem; }
+td { border-top: 1px solid #e1e9f3; font-size: .9rem; }
+td:first-child { color: #172b4d; font-weight: 700; }
+td:nth-child(5) { white-space: nowrap; }
+
+.estado-pendencia {
+    display: inline-block;
+    padding: .3rem .55rem;
+    border-radius: .4rem;
+    background: #fff4d6;
+    color: #754410;
+    font-weight: 700;
+}
+.estado-pendencia[data-estado="APROVADA"] { background: #e8f7ec; color: #14532d; }
+.estado-pendencia[data-estado="REJEITADA"] { background: #fff0f0; color: #991b1b; }
+
+.detalhes-pendencia { display: grid; gap: .7rem; padding: 1rem 1.25rem; line-height: 1.45; overflow-wrap: anywhere; }
+.detalhes-pendencia h3 { font-weight: 750; margin-top: .4rem; }
+.detalhes-pendencia a { color: #00428f; }
+
+@media (max-width: 520px) {
+    .total-pendencias { padding: .65rem; }
+    .total-pendencias dt { flex-wrap: wrap; font-size: .78rem; }
+    .total-pendencias dd { font-size: 1.4rem; }
+    th, td { padding-inline: .65rem; }
+}
