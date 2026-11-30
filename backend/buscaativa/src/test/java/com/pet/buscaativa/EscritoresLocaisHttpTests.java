@@ -412,21 +412,40 @@ class EscritoresLocaisHttpTests extends SecurityTestSupport {
                 .andExpect(jsonPath("$.dias[2].vagas").value(1))
                 .andExpect(jsonPath("$.dias[3].situacao").value("SEM_CONFIGURACAO"));
         enviar(consulta.get(), externo, null).andExpect(status().isNotFound());
+        enviar(consulta.get(), clinico, null).andExpect(status().isOk());
+        for (var terceiro : List.of(outroProfissional, profissionalB)) {
+            var idTerceiro = terceiro.getIdPublico();
+            var outraOferta = get(base + "/disponibilidade").param("usuarioId", idTerceiro.toString())
+                    .param("dataInicio", HOJE.toString()).param("dataFim", HOJE.toString());
+            enviar(outraOferta, clinico, null).andExpect(status().isForbidden());
+            var reservaDeTerceiro = reservaEm(pessoa, HOJE, "09:30");
+            reservaDeTerceiro.put("usuarioId", idTerceiro);
+            enviar(post(base), clinico, reservaDeTerceiro).andExpect(status().isForbidden());
+        }
         enviar(get(base + "/horarios-disponiveis").param("usuarioId", profissional.getIdPublico().toString())
                 .param("data", HOJE.toString()).param("turno", "MANHA"), token, null)
                 .andExpect(status().isOk()).andExpect(jsonPath("$.horarios[0].hora").value("09:30:00"));
         for (var tentativa : List.of(reservaEm(pessoa, HOJE.minusDays(1), "09:30"),
                 reservaEm(pessoa, HOJE, "08:30"), reservaEm(pessoa, HOJE, "09:00")))
-            enviar(post(base), token, tentativa).andExpect(status().isUnprocessableContent());
+            enviar(post(base), clinico, tentativa).andExpect(status().isUnprocessableContent());
 
-        var original = resposta(enviar(post(base), token, reservaEm(pessoa, HOJE, "09:30"))
+        var original = resposta(enviar(post(base), clinico, reservaEm(pessoa, HOJE, "09:30"))
                 .andExpect(status().isCreated()));
-        var futura = resposta(enviar(post(base), token, reservaEm(pessoa, HOJE.plusDays(1), "09:30"))
+        var rotaOriginal = base + "/" + original.path("id").asLong();
+        enviar(get(rotaOriginal), clinico, null).andExpect(status().isOk())
+                .andExpect(jsonPath("$.usuarioId").value(profissional.getIdPublico().toString()));
+        enviar(get(rotaOriginal + "/remarcacao"), clinico, null).andExpect(status().isOk());
+        var analogo = login(outroProfissional);
+        enviar(get(rotaOriginal), analogo, null).andExpect(status().isNotFound());
+        enviar(get(rotaOriginal + "/remarcacao"), analogo, null).andExpect(status().isNotFound());
+        enviar(statusIndividual(rotaOriginal, original, "CANCELADO"), analogo, null).andExpect(status().isForbidden());
+
+        var futura = resposta(enviar(post(base), login(administracao), reservaEm(pessoa, HOJE.plusDays(1), "09:30"))
                 .andExpect(status().isCreated()));
         enviar(consulta.get(), token, null).andExpect(status().isOk())
                 .andExpect(jsonPath("$.dias[2].situacao").value("SEM_VAGAS"));
-        enviar(post(base), token, reservaEm(pessoa, HOJE.plusDays(1), "10:00")).andExpect(status().isConflict());
-        enviar(statusIndividual(base + "/" + futura.path("id").asLong(), futura, "CANCELADO"), token, null)
+        enviar(post(base), clinico, reservaEm(pessoa, HOJE.plusDays(1), "10:00")).andExpect(status().isConflict());
+        enviar(statusIndividual(base + "/" + futura.path("id").asLong(), futura, "CANCELADO"), clinico, null)
                 .andExpect(status().isOk());
         enviar(consulta.get(), token, null).andExpect(status().isOk()).andExpect(jsonPath("$.dias[2].vagas").value(1));
 
@@ -434,9 +453,13 @@ class EscritoresLocaisHttpTests extends SecurityTestSupport {
         var remarcacao = reservaEm(pessoa, HOJE, "10:00");
         remarcacao.put("agendamentoOriginalId", original.path("id").asLong());
         remarcacao.put("version", original.path("version").asInt());
-        enviar(post(base), token, remarcacao).andExpect(status().isUnprocessableContent());
+        enviar(post(base), clinico, remarcacao).andExpect(status().isUnprocessableContent());
         remarcacao.put("horaAtendimento", "11:00");
-        enviar(post(base), token, remarcacao).andExpect(status().isCreated());
+        remarcacao.put("usuarioId", outroProfissional.getIdPublico());
+        enviar(post(base), clinico, remarcacao).andExpect(status().isForbidden());
+        enviar(post(base), analogo, remarcacao).andExpect(status().isForbidden());
+        remarcacao.put("usuarioId", profissional.getIdPublico());
+        enviar(post(base), clinico, remarcacao).andExpect(status().isCreated());
 
         // A janela de escrita de novas reservas não se aplica a fatos históricos.
         relogio.set(Instant.parse("2026-11-24T15:00:00Z"));
@@ -444,10 +467,16 @@ class EscritoresLocaisHttpTests extends SecurityTestSupport {
         var atendimento = agendamentos.valueStream().filter(a -> a.path("horaAtendimento").asString().equals("11:00:00"))
                 .findFirst().orElseThrow();
         var rota = base + "/" + atendimento.path("id").asLong();
-        var presente = resposta(enviar(statusIndividual(rota, atendimento, "PRESENTE"), token, null).andExpect(status().isOk()));
+        var presente = resposta(enviar(statusIndividual(rota, atendimento, "PRESENTE"), clinico, null).andExpect(status().isOk()));
         enviar(patch(rota + "/frequencia/correcao"), clinico, Map.of("novaFrequencia", "FALTOU",
                 "version", presente.path("version").asInt(), "justificativa", JUSTIFICATIVA))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.frequenciaAssistencial").value("FALTOU"));
+        var pessoaInativa = criarCadastro(token, cadastro("45317828791", "700000000000102", "Vínculo inativo", usfA));
+        var idInativo = uuid(pessoaInativa, "paciente");
+        enviar(delete(caminho(uuid(pessoaInativa, "vinculo"), idInativo)).param("version", "0"),
+                login(administracao), null).andExpect(status().is2xxSuccessful());
+        enviar(post(base), clinico, reservaEm(idInativo, HOJE.plusDays(1), "09:30"))
+                .andExpect(status().isUnprocessableContent());
     }
 
     private Map<String, Object> reservaEm(UUID paciente, LocalDate dia, String hora) {
@@ -583,6 +612,8 @@ class EscritoresLocaisHttpTests extends SecurityTestSupport {
         enviar(post(RAIZ + "/agendamentos"), recepcaoA, Map.of("pacienteId", paciente,
                 "usuarioId", profissional.getIdPublico(), "dataAgendamento", HOJE.plusDays(2),
                 "horaAtendimento", "09:30", "turnoAgendamento", "MANHA")).andExpect(status().isConflict());
+        enviar(post(RAIZ + "/agendamentos"), clinicoA, reservaEm(paciente, HOJE.plusDays(2), "09:30"))
+                .andExpect(status().isConflict());
         enviar(post(RAIZ + "/pacientes/cadastro-unico/confirmar-vinculo"), extra, confirmacao(dados)).andExpect(status().isConflict());
         enviar(patch(rotaCaps + "/reativar").param("version", localCaps.getVersion().toString()), caps,
                 Map.of("motivo", JUSTIFICATIVA)).andExpect(status().isConflict());

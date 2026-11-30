@@ -1,3 +1,4 @@
+import { rotuloRevisao } from '../../shared/apresentacao-revisao';
 import { CommonModule } from '@angular/common';
 import { Component, ChangeDetectorRef, DestroyRef, OnInit, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -9,9 +10,10 @@ import { interpretarErroHttp } from '../../services/erro-http';
 
 @Component({
   selector:'app-reconciliacao-paciente', standalone:true, imports:[CommonModule,FormsModule,RouterLink],
-  templateUrl:'./reconciliacao-paciente.html', styleUrl:'../relatorios/relatorios.css',
+  templateUrl:'./reconciliacao-paciente.html', styleUrls: ['../../shared/admin-page.css', '../../shared/revisao-page.css'],
 })
 export class ReconciliacaoPaciente implements OnInit {
+  readonly rotulo = rotuloRevisao;
   private readonly api=inject(RevisaoClinicaService);
   private readonly route=inject(ActivatedRoute);
   private readonly cdr=inject(ChangeDetectorRef);
@@ -51,7 +53,7 @@ export class ReconciliacaoPaciente implements OnInit {
     this.grupo=undefined;this.valido=undefined;this.desconsiderado=undefined;
     this.justificativa='';this.confirmou=false;this.erro='';this.exigeConsulta=true;
     this.reversaoSelecionada=undefined;this.justificativaReversao='';
-    if(!this.paciente||!this.vinculo||(this.origem&&!this.ticket)){this.erro='Registro não encontrado.';this.carregando=false;return;}
+    if(!this.paciente||!this.vinculo||(this.origem&&!this.ticket)){this.erro='Registro não encontrado.';this.carregando=false;this.cdr.markForCheck();return;}
     this.carregando=true;
     const fim=()=>{if(g===this.geracao){this.carregando=false;this.cdr.markForCheck();}};
     const falha=(e:unknown)=>{this.erro=interpretarErroHttp(e,{padrao:'Não foi possível consultar os registros de revisão.'}).mensagem;};

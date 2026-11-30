@@ -29,7 +29,7 @@ describe('Pacientes', () => {
     fixture.detectChanges();
     expect(fixture.componentInstance).toBeTruthy();
     expect(pesquisar).toHaveBeenCalledOnce();
-    expect(fixture.nativeElement.textContent).toContain('Nenhum paciente encontrado.');
+    expect(fixture.nativeElement.textContent).toContain('Nenhum usuário encontrado.');
   });
 
   it('apresenta uma falha de busca sem expor a resposta do servidor', async () => {

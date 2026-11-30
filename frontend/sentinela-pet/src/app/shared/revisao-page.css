@@ -1,0 +1,43 @@
+.revision-heading {
+    justify-content: space-between;
+    align-items: flex-start;
+}
+
+.revision-layout {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+    gap: 1rem;
+}
+
+.revision-body {
+    display: grid;
+    gap: .85rem;
+    padding: clamp(.9rem, 3vw, 1.25rem);
+}
+
+.revision-body h3, .revision-body h4 { font-weight: 700; }
+.revision-body p { line-height: 1.5; }
+.revision-body .admin-filters { padding: 0; }
+.revision-body .admin-field { width: min(100%, 42rem); }
+.revision-body .admin-actions { justify-self: start; }
+.revision-body .audit-fields { padding: 0; }
+.revision-meta { display: block; font-size: .85rem; color: #475569; overflow-wrap: anywhere; }
+.revision-record { border: 1px solid #dce6f2; border-radius: .55rem; }
+.revision-record summary { cursor: pointer; font-weight: 650; }
+.revision-record[open] summary { margin-bottom: .6rem; }
+.revision-selected { border-color: #8fb5e7; scroll-margin: 1rem; }
+
+.revision-table { overflow-x: auto; }
+.revision-table table { width: 100%; border-collapse: collapse; text-align: left; }
+.revision-table th { background: #f4f8fd; font-size: .875rem; }
+.revision-table :is(th, td) { padding: .75rem 1rem; border-bottom: 1px solid #dce6f2; }
+.revision-table tr:last-child td { border-bottom: 0; }
+
+@media (max-width: 600px) {
+    .revision-table :is(table, tbody, tr) { display: block; }
+    .revision-table thead { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
+    .revision-table tr { padding: .5rem 1rem; border-bottom: 1px solid #dce6f2; }
+    .revision-table tr:last-child { border-bottom: 0; }
+    .revision-table td { display: block; padding: .3rem 0; border-bottom: 0; }
+    .revision-table td[data-label]::before { content: attr(data-label); display: block; font-size: .8rem; font-weight: 650; color: #475569; }
+}

@@ -1,31 +1,40 @@
-<main class="sibraps-page relatorios-page">
-  <header class="page-header">
-    <h1>Auditoria de correções de frequência</h1>
-    <p>{{ tipo==='individual'?'Atendimento individual':'Sessão de grupo' }} · {{ registro }}</p>
-    <p>Trilha de consulta. Nenhuma correção pode ser alterada ou apagada por esta tela.</p>
-    <p><a [routerLink]="tipo==='individual'?'/pacientes':'/grupos-terapeuticos'">Voltar à listagem</a></p>
+<main class="sibraps-page admin-page">
+  <header class="admin-heading revision-heading">
+    <div><h1>Auditoria de correções de frequência</h1>
+    <p>{{ tipo==='individual'?'Atendimento individual':'Sessão de grupo' }}</p><small class="revision-meta">Referência {{ registro }}</small>
+    <p>Trilha de consulta. Nenhuma correção pode ser alterada ou apagada por esta tela.</p></div>
+    <a class="ui-button" [routerLink]="tipo==='individual'?'/pacientes':'/grupos-terapeuticos'">Voltar à listagem</a>
   </header>
-  <button type="button" class="export-button" [disabled]="carregando" (click)="carregar()">Atualizar consulta</button>
-  <p *ngIf="carregando" role="status">Consultando trilha autorizada…</p>
-  <p *ngIf="erro" role="alert" class="export-error">{{ erro }}</p>
-  <section *ngIf="dados as d" class="card filter-card">
+  <div class="admin-actions"><button type="button" class="ui-button" [disabled]="carregando" (click)="carregar()">Atualizar consulta</button></div>
+  <p *ngIf="carregando" class="admin-card admin-state" role="status">Consultando trilha autorizada…</p>
+  <p *ngIf="erro" role="alert" class="admin-feedback error">{{ erro }}</p>
+  <section *ngIf="dados as d" class="admin-card revision-body">
     <h2>Correções registradas ({{ d.totalElements }})</h2>
-    <article *ngFor="let r of d.content" class="card filter-card">
-      <h3>{{ r.ocorridoEm | date:'dd/MM/yyyy HH:mm':'-0300' }} — {{ r.frequenciaAnterior }} → {{ r.frequenciaNova }}</h3>
-      <p>Paciente (identificador): {{ r.pacienteId }}</p>
-      <p *ngIf="r.participanteId!==null">Participação {{ r.participanteId }}</p>
-      <p *ngIf="r.situacaoReserva">Reserva: {{ r.situacaoReserva }}</p><p *ngIf="r.situacaoSessao">Sessão: {{ r.situacaoSessao }}</p>
-      <p>Tipo de correção: {{ r.tipoCorrecao }}</p>
-      <p>Autor da correção: {{ r.usuarioId }} · {{ r.perfil }}</p>
-      <p>Responsável registrado no evento: {{ r.responsavelAtendimentoId }}</p>
-      <p>Versão anterior: {{ r.versaoAnterior }} · resultante: {{ r.versaoResultante }}</p>
-      <h4>Justificativa</h4><p>{{ r.justificativa }}</p>
+    <article *ngFor="let r of d.content" class="revision-record revision-body">
+      <h3>{{ r.ocorridoEm | date:'dd/MM/yyyy HH:mm':'-0300' }} — {{ rotulo(r.frequenciaAnterior) }} → {{ rotulo(r.frequenciaNova) }}</h3>
+      <dl class="audit-fields">
+        <div><dt>Tipo de correção</dt><dd>{{ rotulo(r.tipoCorrecao) }}</dd></div>
+        <div><dt>Perfil do autor</dt><dd>{{ rotulo(r.perfil) }}</dd></div>
+        <div *ngIf="r.situacaoReserva"><dt>Reserva</dt><dd>{{ rotulo(r.situacaoReserva) }}</dd></div>
+        <div *ngIf="r.situacaoSessao"><dt>Sessão</dt><dd>{{ rotulo(r.situacaoSessao) }}</dd></div>
+      </dl>
+      <div><h4>Justificativa</h4><p>{{ r.justificativa }}</p></div>
+      <details class="revision-meta">
+        <summary>Referências para rastreabilidade</summary>
+        <dl class="audit-fields">
+          <div><dt>Usuário acompanhado</dt><dd>{{ r.pacienteId }}</dd></div>
+          <div *ngIf="r.participanteId!==null"><dt>Participação</dt><dd>{{ r.participanteId }}</dd></div>
+          <div><dt>Autor da correção</dt><dd>{{ r.usuarioId }}</dd></div>
+          <div><dt>Responsável pela sessão ou atendimento</dt><dd>{{ r.responsavelAtendimentoId }}</dd></div>
+          <div><dt>Versões anterior e resultante</dt><dd>{{ r.versaoAnterior }} → {{ r.versaoResultante }}</dd></div>
+        </dl>
+      </details>
     </article>
-    <p *ngIf="!d.content.length">Nenhuma correção autorizada nesta página.</p>
-    <div class="export-row">
-      <button type="button" class="export-button" [disabled]="carregando||d.number===0" (click)="carregar(d.number-1)">Anterior</button>
+    <p *ngIf="!d.content.length" class="admin-state">Nenhuma correção autorizada nesta página.</p>
+    <div class="admin-actions">
+      <button type="button" class="ui-button" [disabled]="carregando||d.number===0" (click)="carregar(d.number-1)">Anterior</button>
       <span>Página {{ d.number+1 }}</span>
-      <button type="button" class="export-button" [disabled]="carregando||d.number+1>=d.totalPages" (click)="carregar(d.number+1)">Próxima</button>
+      <button type="button" class="ui-button" [disabled]="carregando||d.number+1>=d.totalPages" (click)="carregar(d.number+1)">Próxima</button>
     </div>
   </section>
 </main>

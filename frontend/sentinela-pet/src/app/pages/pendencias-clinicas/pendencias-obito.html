@@ -29,7 +29,7 @@
           }
         </dl>
         <div class="admin-actions obito-acoes">
-          <a class="ui-button" [routerLink]="['/pacientes/detalhes', item.paciente]" [queryParams]="{ vinculo: item.vinculo }">Ver paciente</a>
+          <a class="ui-button" [routerLink]="['/pacientes/detalhes', item.paciente]" [queryParams]="{ vinculo: item.vinculo }">Ver usuário</a>
           @if (item.situacao === 'PENDENTE') {
             <button type="button" class="ui-button" (click)="abrir({tipo: 'solicitacao', item, decisao: 'REJEITAR'}, $event)">Rejeitar</button>
             <button type="button" class="ui-button primary" (click)="abrir({tipo: 'solicitacao', item, decisao: 'APROVAR'}, $event)">Aprovar</button>
@@ -50,7 +50,7 @@
           }
         </dl>
         <div class="admin-actions obito-acoes">
-          <a class="ui-button" [routerLink]="['/pacientes/detalhes', item.paciente, 'historico']">Ver histórico do paciente</a>
+          <a class="ui-button" [routerLink]="['/pacientes/detalhes', item.paciente, 'historico']">Ver histórico do usuário</a>
           @if (item.sessao !== null) { <a class="ui-button" [routerLink]="['/agenda']">Consultar agenda</a> }
           @if (item.situacao === 'PENDENTE') {
             <button type="button" class="ui-button primary"
@@ -80,7 +80,7 @@
     <form (ngSubmit)="salvar()">
       <div class="ui-dialog-body">
         @if (decisao.decisao === 'APROVAR') {
-          <p class="ui-dialog-note">A aprovação confirma o óbito em todas as unidades vinculadas e cancela as reservas e inscrições futuras do paciente.</p>
+          <p class="ui-dialog-note">A aprovação confirma o óbito em todas as unidades vinculadas e cancela as reservas e inscrições futuras do usuário.</p>
         } @else if (decisao.decisao === 'DESCONSIDERAR') {
           <p class="ui-dialog-note">O registro original permanece no histórico. Sua contribuição deixa de compor os indicadores após esta decisão.</p>
         }

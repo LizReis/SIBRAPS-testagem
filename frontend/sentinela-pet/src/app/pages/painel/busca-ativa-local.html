@@ -27,7 +27,7 @@
           <p>{{ alerta.alerta }}</p>
           @if (alerta.localBusca) { <p>{{ alerta.localBusca }}</p> }
           @if (alerta.avisoAdicional) { <p>{{ alerta.avisoAdicional }}</p> }
-          <button type="button" (click)="visualizar(alerta)" [disabled]="bloqueado">Ver paciente</button>
+          <button type="button" (click)="visualizar(alerta)" [disabled]="bloqueado">Ver usuário</button>
           @if (podeEncaminhar && alerta.acao !== 'REVISAO_HISTORICA') {
             <button type="button" (click)="preparar(alerta)" [disabled]="bloqueado">Registrar encaminhamento</button>
           }

@@ -26,7 +26,7 @@ describe('Inicio', () => {
     expect(buscarResumo).toHaveBeenCalledOnce();
     expect(fixture.nativeElement.querySelector('h1')?.textContent).toContain('Visão geral da unidade');
     expect(fixture.nativeElement.querySelector('.indicator-value')?.textContent).toContain('12');
-    expect(fixture.nativeElement.textContent).toContain('Nenhum paciente prioritário encontrado.');
+    expect(fixture.nativeElement.textContent).toContain('Nenhum usuário prioritário encontrado.');
   });
 
   it('descarta dados anteriores após falha e preserva zero e nulo', () => {
@@ -51,7 +51,7 @@ describe('Inicio', () => {
     const rotas = fixture.componentInstance.acoesRapidas.map(a => a.rota);
     expect(rotas).toContain('/pacientes/novo');
     expect(rotas).toContain('/painel');
-    expect(rotas.includes('/agenda/novo')).toBe(tipo !== 'PROFISSIONAL');
+    expect(rotas).toContain('/agenda/novo');
   });
 
   it('ignora resultado de consulta superada', () => {

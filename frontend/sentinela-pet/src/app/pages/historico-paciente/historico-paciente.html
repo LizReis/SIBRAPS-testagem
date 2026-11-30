@@ -1,7 +1,7 @@
 <main class="sibraps-page historico-container">
   <section *ngIf="carregando" class="estado-card" aria-live="polite">
     <span class="spinner" aria-hidden="true"></span>
-    <p>Carregando histórico do paciente...</p>
+    <p>Carregando histórico do usuário...</p>
   </section>
 
   <section *ngIf="erro && !carregando" class="estado-card estado-erro" role="alert">
@@ -30,7 +30,7 @@
       <p *ngIf="historico.unidadeLocal">Unidade: {{ historico.unidadeLocal }}</p>
     </header>
 
-    <nav class="tabs" aria-label="Navegação do paciente">
+    <nav class="tabs" aria-label="Navegação do usuário">
       <a [routerLink]="['/pacientes/detalhes', idPublico]">Visão geral</a>
       <a aria-current="page">Histórico</a>
       <a [routerLink]="['/pacientes/detalhes', idPublico, 'agendamentos']">Agendamentos</a>
@@ -67,14 +67,14 @@
     <section class="timeline-card" aria-labelledby="timeline-titulo">
       <h2 id="timeline-titulo">Linha do tempo</h2>
       <p *ngIf="historico.eventos.length === 0" class="vazio">
-        {{ historico.historicoLocalRequerConferencia ? 'Nenhum evento comprovado disponível nesta consulta.' : 'Nenhum evento foi registrado no histórico deste paciente.' }}
+        {{ historico.historicoLocalRequerConferencia ? 'Nenhum evento comprovado disponível nesta consulta.' : 'Nenhum evento foi registrado no histórico deste usuário.' }}
       </p>
       <ol class="timeline" *ngIf="historico.eventos.length > 0">
         <li *ngFor="let evento of historico.eventos" [class]="classeEvento(evento)">
           <span class="marcador" aria-hidden="true"></span>
           <article>
             <div class="evento-cabecalho">
-              <h3>{{ evento.titulo }}</h3>
+              <h3>{{ textoUsuarioAssistencial(evento.titulo) }}</h3>
               <span class="tipo-badge">{{ formatarEnum(evento.tipo) }}</span>
             </div>
             <p class="metadados">

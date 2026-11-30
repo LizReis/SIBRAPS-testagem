@@ -1,6 +1,6 @@
 <section class="cadastro-existente" aria-labelledby="titulo-cadastro-existente">
   <div class="cabecalho">
-    <h2 id="titulo-cadastro-existente">Paciente já cadastrado no SIBRAPS?</h2>
+    <h2 id="titulo-cadastro-existente">Usuário já cadastrado no SIBRAPS?</h2>
     <p>Consulte CPF ou CNS para conferir a identidade e vinculá-la somente à sua unidade.
       Nenhum atendimento de outra unidade será compartilhado.</p>
   </div>
@@ -12,12 +12,12 @@
 
   <form *ngIf="!concluido" [formGroup]="documentosForm" (ngSubmit)="conferir()" autocomplete="off">
     <div class="campos-documentos">
-      <label for="cpf-existente">CPF do paciente
+      <label for="cpf-existente">CPF do usuário
         <input id="cpf-existente" type="text" inputmode="numeric" maxlength="14"
           formControlName="cpf" autocomplete="off" placeholder="000.000.000-00"
           [readonly]="vinculando">
       </label>
-      <label for="cns-existente">CNS do paciente
+      <label for="cns-existente">CNS do usuário
         <input id="cns-existente" type="text" inputmode="numeric" maxlength="18"
           formControlName="cns" autocomplete="off" placeholder="15 dígitos"
           [readonly]="vinculando">
@@ -31,7 +31,7 @@
     <p class="erro" role="alert" *ngIf="erro">{{ erro }}</p>
 
     <div class="resultado" *ngIf="identidade as pessoa">
-      <h3>Confira com o paciente antes de continuar</h3>
+      <h3>Confira com o usuário antes de continuar</h3>
       <dl>
         <div><dt>Nome completo</dt><dd>{{ pessoa.nome }}</dd></div>
         <div><dt>Nome da mãe</dt><dd>{{ pessoa.nomeMae }}</dd></div>
@@ -41,7 +41,7 @@
         <input type="checkbox" [checked]="confirmouIdentidade"
           (change)="confirmouIdentidade = $any($event.target).checked"
           [disabled]="vinculando">
-        Conferi os três dados com o paciente ou documento confiável e confirmo que se trata da mesma pessoa.
+        Conferi os três dados com o usuário ou documento confiável e confirmo que se trata da mesma pessoa.
       </label>
       <label *ngIf="contratoExperimental" for="modalidade-vinculo">Modalidade do novo acompanhamento
         <select id="modalidade-vinculo" [value]="modalidade" (change)="modalidade = $any($event.target).value"

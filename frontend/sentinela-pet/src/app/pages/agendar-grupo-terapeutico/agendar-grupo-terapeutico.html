@@ -1,7 +1,7 @@
 <main class="sibraps-page schedule-page">
     <header>
         <h1>{{ modoEdicao ? 'Editar grupo terapêutico' : 'Agendar grupo terapêutico' }}</h1>
-        <p>{{ modoEdicao ? 'Atualize as informações do grupo terapêutico.' : 'Defina o grupo, configure a recorrência e selecione os pacientes inscritos.' }}</p>
+        <p>{{ modoEdicao ? 'Atualize as informações do grupo terapêutico.' : 'Defina o grupo, configure a recorrência e selecione os usuários inscritos.' }}</p>
     </header>
 
     <form [formGroup]="form" (ngSubmit)="submit()" novalidate>
@@ -136,15 +136,15 @@
                             <h2>Participantes esperados</h2>
                             <p>
                                 {{ recorrenciaEhUnica
-                                    ? 'Pesquise e adicione pacientes à sessão do grupo.'
-                                    : 'Pesquise e adicione os pacientes que serão inscritos em todas as sessões da série.' }}
+                                    ? 'Pesquise e adicione usuários à sessão do grupo.'
+                                    : 'Pesquise e adicione os usuários que serão inscritos em todas as sessões da série.' }}
                             </p>
                         </div>
                     </div>
 
                     <div class="search-row">
                         <div class="autocomplete">
-                            <label for="paciente">Buscar paciente por nome, CPF ou CNS</label>
+                            <label for="paciente">Buscar usuário por nome, CPF ou CNS</label>
                             <div class="search-input">
                                 <i class="bi bi-search" aria-hidden="true"></i>
                                 <input
@@ -170,14 +170,14 @@
                                                 <strong>{{ p.nome }}</strong>
                                                 <span>{{ documento(p) }} • {{ p.tipoAcompanhamento }}</span>
                                                 @if(p.statusPaciente !== 'ATIVO') {
-                                                    <em>Paciente inativo</em>
+                                                    <em>Usuário inativo</em>
                                                 }
                                             </button>
                                         </li>
                                     }
                                 </ul>
                             } @else if(pesquisaRealizada && !buscando && !mensagemPesquisa) {
-                                <p class="search-message">Nenhum paciente encontrado.</p>
+                                <p class="search-message">Nenhum usuário encontrado.</p>
                             }
                         </div>
 
@@ -187,7 +187,7 @@
                             (click)="adicionarPaciente()"
                             [disabled]="!pacienteSelecionado"
                         >
-                            Adicionar paciente
+                            Adicionar usuário
                         </button>
 
                         <span class="count">
@@ -201,7 +201,7 @@
                     </p>
 
                     @if(buscando) {
-                        <p class="search-message">Buscando pacientes...</p>
+                        <p class="search-message">Buscando usuários...</p>
                     }
 
                     @if(mensagemPesquisa) {
@@ -299,8 +299,8 @@
                     <h2><i class="bi bi-info-circle" aria-hidden="true"></i> Orientações</h2>
                     <ul>
                         <li><i class="bi bi-check-circle" aria-hidden="true"></i>Revise os dados antes de confirmar.</li>
-                        <li><i class="bi bi-person-check" aria-hidden="true"></i>Somente pacientes ativos podem ser incluídos.</li>
-                        <li><i class="bi bi-clock-history" aria-hidden="true"></i>Pacientes com conflito no mesmo horário não poderão ser inscritos.</li>
+                        <li><i class="bi bi-person-check" aria-hidden="true"></i>Somente usuários ativos podem ser incluídos.</li>
+                        <li><i class="bi bi-clock-history" aria-hidden="true"></i>Usuários com conflito no mesmo horário não poderão ser inscritos.</li>
                         <li><i class="bi bi-calendar-range" aria-hidden="true"></i>Em grupos recorrentes, “Repetir até” define o limite da série.</li>
                     </ul>
                 </section>

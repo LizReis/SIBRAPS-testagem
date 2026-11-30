@@ -258,8 +258,8 @@ public class FrequenciaIndividualLocalEnsaioService {
             UUID pacienteEsperado, UUID profissionalNovo, boolean cadastro) {
         if (data == null || hora == null || turno == null) throw new ValidationException("Informe o horário da remarcação.");
         var contexto = cadastro ? atores.autorizarOperacional() : atores.autorizar(false);
-        if (cadastro && contexto.perfil() != TipoUsuario.ADMINISTRADOR && contexto.perfil() != TipoUsuario.RECEPCAO)
-            throw new AccessDeniedException("Perfil sem permissão para remarcação administrativa.");
+        if (cadastro && contexto.perfil() == TipoUsuario.PROFISSIONAL && !contexto.ator().equals(profissionalNovo))
+            throw new AccessDeniedException("Profissionais só podem remarcar para a própria agenda.");
         var bloqueados = coordenacao.bloquear(() -> descobrir(originalId, contexto, profissionalNovo), contexto, profissionalNovo);
         var original = bloqueados.agenda().get(originalId);
         var ator = bloqueados.atores().ator();

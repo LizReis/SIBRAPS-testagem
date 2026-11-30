@@ -1,3 +1,4 @@
+import { textoUsuarioAssistencial } from '../../shared/nomenclatura-assistencial';
 import { DatePipe } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
 import { ChangeDetectorRef, Component, DestroyRef, inject, OnInit } from '@angular/core';
@@ -92,6 +93,8 @@ export class Auditoria implements OnInit {
         error: erro => this.erroOcorrencias = interpretarErroHttp(erro, { padrao: 'Não foi possível consultar as ocorrências de entrega.' }).mensagem,
       });
   }
+
+  readonly textoUsuarioAssistencial = textoUsuarioAssistencial;
 
   rotuloCodigo(valor: string): string {
     const rotulos: Record<string, string> = {

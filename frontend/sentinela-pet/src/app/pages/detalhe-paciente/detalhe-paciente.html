@@ -32,8 +32,8 @@
     <div><small>ATENÇÃO NECESSÁRIA</small><b>{{d.atencaoNecessaria}}</b></div>
   </section>
   <nav class="tabs"><a aria-current="page">Visão geral</a><a
-      [routerLink]="['/pacientes/detalhes',id,'historico']">Histórico</a><a
-      [routerLink]="['/pacientes/detalhes',id,'agendamentos']">Agendamentos</a><a *ngIf="podeGerenciar && p?.local as local"
+      [routerLink]="['/pacientes/detalhes',id,'historico']" [queryParams]="{ vinculo: p?.local?.vinculo }">Histórico</a><a
+      [routerLink]="['/pacientes/detalhes',id,'agendamentos']" [queryParams]="{ vinculo: p?.local?.vinculo }">Agendamentos</a><a *ngIf="podeGerenciar && p?.local as local"
       [routerLink]="['/pacientes/detalhes',id,'revisoes',local.vinculo]">Revisões clínicas</a></nav>
   <div class="columns">
     <div>
@@ -93,7 +93,7 @@
       </section>
       <section class="card">
         <h2>Endereço e referência territorial</h2>
-        <p *ngIf="p?.situacaoRua&&!p?.endereco">Paciente em situação de rua — endereço não informado.</p>
+        <p *ngIf="p?.situacaoRua&&!p?.endereco">Usuário em situação de rua — endereço não informado.</p>
         <dl *ngIf="p?.endereco as e">
           <div>
             <dt>CEP</dt>
@@ -149,14 +149,14 @@
         </button>
       </section>
       <section class="card quick">
-        <h2>Ações rápidas</h2><a [routerLink]="['/pacientes/detalhes',id,'historico']">Ver histórico completo</a><a
-          *ngIf="podeAgendar && ativo" routerLink="/agenda/novo" [queryParams]="{pacienteId:id}">Novo agendamento</a><a *ngIf="podeEditar"
+        <h2>Ações rápidas</h2><a [routerLink]="['/pacientes/detalhes',id,'historico']" [queryParams]="{ vinculo: p?.local?.vinculo }">Ver histórico completo</a><a
+          *ngIf="podeAgendarParaPessoa" routerLink="/agenda/novo" [queryParams]="{pacienteId:id}">Novo atendimento</a><a *ngIf="podeEditar"
           [routerLink]="['/pacientes/editar',id]">Atualizar contato</a>
       </section>
     </aside>
   </div>
 </main>
-<p class="loading" aria-live="polite" *ngIf="carregando">Carregando paciente…</p>
+<p class="loading" aria-live="polite" *ngIf="carregando">Carregando usuário…</p>
 <p class="error" role="alert" *ngIf="erro">{{erro}}</p>
 <button type="button" *ngIf="erro && id && !vinculoDesatualizado" (click)="carregar()">Tentar consultar novamente</button>
 <button type="button" *ngIf="vinculoDesatualizado && !modal && !acaoAdministrativa" (click)="carregar()">Atualizar vínculo</button>

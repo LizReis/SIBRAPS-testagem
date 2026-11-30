@@ -1,6 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
+import { UsuarioLogadoService } from '../../services/usuario-logado-service';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, Router, convertToParamMap } from '@angular/router';
 import { of, throwError } from 'rxjs';
 import { PacienteSelecao, PacienteService } from '../../services/paciente/paciente-service';
 import { ProfissionalService } from '../../services/profissional/profissional-service';
@@ -15,14 +16,22 @@ describe('NovoAgendamento', () => {
   const buscarOriginal = vi.fn();
   const buscarPaciente = vi.fn();
   const disponibilidade = vi.fn();
+  const conta = vi.fn();
+  const listarProfissionais = vi.fn(() => of([
+    { idPublico: 'admin', nome: 'Admin assistencial', tipoUsuario: 'ADMINISTRADOR' },
+    { idPublico: 'prof', nome: 'Profissional assistencial', tipoUsuario: 'PROFISSIONAL' },
+  ]));
 
 
   beforeEach(async () => {
+    conta.mockReset().mockReturnValue(of({ tipoUsuario: 'ADMINISTRADOR' }));
+    listarProfissionais.mockClear();
     disponibilidade.mockReset().mockReturnValue(of({ hoje: '2030-05-20', dias: [] }));
     await TestBed.configureTestingModule({
       imports: [NovoAgendamento],
       providers: [
-        { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: { get: () => null } } } },
+        { provide: ActivatedRoute, useValue: { queryParamMap: of(convertToParamMap({})) } },
+        { provide: UsuarioLogadoService, useValue: { obterUsuarioLogado: conta } },
         { provide: Router, useValue: { navigate: vi.fn() } },
         { provide: PacienteService, useValue: { buscarPorId: buscarPaciente } },
         { provide: AgendamentoService, useValue: {
@@ -30,10 +39,7 @@ describe('NovoAgendamento', () => {
           consultarDisponibilidade: disponibilidade,
           consultarVagas: () => of({ MANHA: 2, TARDE: 1 }),
         } },
-        { provide: ProfissionalService, useValue: { listarParaSelecao: () => of([
-          { idPublico: 'admin', nome: 'Admin assistencial', tipoUsuario: 'ADMINISTRADOR' },
-          { idPublico: 'prof', nome: 'Profissional assistencial', tipoUsuario: 'PROFISSIONAL' },
-        ]) } },
+        { provide: ProfissionalService, useValue: { listarParaSelecao: listarProfissionais } },
       ],
     })
     .compileComponents();
@@ -52,6 +58,19 @@ describe('NovoAgendamento', () => {
     const options = Array.from(fixture.nativeElement.querySelectorAll('select option')) as HTMLOptionElement[];
     expect(options.find(o => o.value === 'admin')?.textContent).toContain('Admin assistencial');
     expect(options.find(o => o.value === 'prof')?.textContent).toContain('Profissional assistencial');
+  });
+
+  it('fixa o profissional autenticado e consulta somente a própria oferta', async () => {
+    listarProfissionais.mockClear();
+    conta.mockReturnValue(of({ tipoUsuario: 'PROFISSIONAL', idPublico: 'proprio', nome: 'Clínico da unidade' }));
+    const pagina = TestBed.createComponent(NovoAgendamento);
+    await pagina.whenStable();
+    expect(pagina.componentInstance.profissionalSelecionadoId).toBe('proprio');
+    expect(pagina.nativeElement.querySelector('select').disabled).toBe(true);
+    expect(listarProfissionais).not.toHaveBeenCalled();
+    expect(disponibilidade.mock.lastCall?.[0]).toBe('proprio');
+    pagina.componentInstance.profissionalSelecionadoId = 'outra-agenda';
+    expect(pagina.componentInstance.podeConfirmar).toBeFalsy();
   });
 
   it('consulta o mês por intervalo e limpa horário e data ao trocar de profissional', () => {

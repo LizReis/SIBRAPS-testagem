@@ -1,3 +1,4 @@
+import { textoUsuarioAssistencial } from '../../shared/nomenclatura-assistencial';
 import { UiDialog } from '../../shared/ui-dialog';
 import { interpretarErroHttp } from '../../services/erro-http';
 import { contratoExperimental } from '../../services/configuracao-contrato';
@@ -22,6 +23,7 @@ type OpcaoOcorrencia = 'ocorreu' | 'cancelada';
   styleUrls: ['./detalhe-grupo-terapeutico.css', '../../shared/ui-dialog.css'],
 })
 export class DetalheGrupoTerapeutico implements OnInit {
+  readonly textoUsuarioAssistencial = textoUsuarioAssistencial;
   private readonly cdr = inject(ChangeDetectorRef);
   grupoId!: number;
   sessaoId!: number;
@@ -251,7 +253,7 @@ export class DetalheGrupoTerapeutico implements OnInit {
       if (!this.podeEditarSessao) return;
       this.executarEscrita(this.grupos.adicionarParticipante(sessao.id, paciente, sessao.version), atualizada => {
         this.atualizarComposicao(atualizada);
-        this.limparInscricao('Paciente incluído somente nesta sessão.');
+        this.limparInscricao('Usuário incluído somente nesta sessão.');
       });
       return;
     }

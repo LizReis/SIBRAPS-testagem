@@ -14,7 +14,6 @@ import { Profissionais } from './pages/profissionais/profissionais';
 import { CadastroProfissional } from './pages/cadastro-profissional/cadastro-profissional';
 import { DetalheProfissional } from './pages/detalhe-profissional/detalhe-profissional';
 import { ConfiguracaoAgenda } from './pages/configuracao-agenda/configuracao-agenda';
-import { NovoAgendamento } from './pages/novo-agendamento/novo-agendamento';
 import { HistoricoPaciente } from './pages/historico-paciente/historico-paciente';
 import { AgendamentosPaciente } from './pages/agendamentos-paciente/agendamentos-paciente';
 import { RevisoesPaciente } from './pages/revisoes-paciente/revisoes-paciente';
@@ -48,7 +47,7 @@ export const routes: Routes = [
       { path: 'painel', component: Painel },
       { path: 'agenda', component: Agenda },
       { path: 'agenda/configuracoes', component: ConfiguracaoAgenda, canActivate: [roleGuard], data: { roles: TODOS } },
-      { path: 'agenda/novo', component: NovoAgendamento, canActivate: [roleGuard], data: { roles: ADMIN_RECEPCAO } },
+      { path: 'agenda/novo', loadComponent: () => import('./pages/novo-agendamento/novo-agendamento').then(m => m.NovoAgendamento), canActivate: [roleGuard], data: { roles: contratoExperimental ? TODOS : ADMIN_RECEPCAO } },
       { path: 'pacientes', component: Pacientes, canActivate: [roleGuard], data: { roles: TODOS } },
       { path: 'pacientes/detalhes/:id', loadComponent: () => import('./pages/detalhe-paciente/detalhe-paciente').then(m => m.DetalhePaciente), canActivate: [roleGuard], data: { roles: TODOS } },
       { path: 'pacientes/detalhes/:id/revisoes/:vinculo/origem/:ticket', component: ReconciliacaoPaciente, canActivate: [roleGuard], data: { roles: ADMIN, origem: true } },

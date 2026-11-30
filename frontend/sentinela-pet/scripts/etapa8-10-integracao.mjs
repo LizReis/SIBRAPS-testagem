@@ -77,7 +77,7 @@ async function detail(actor,paciente){
 async function shot(page,name){await page.screenshot({path:resolve(output,name+'.png'),animations:'disabled'});}
 async function openForm(page){
   const unidades=expectResponse(page,'GET','/api/unidades-saude',200);
-  await page.goto(base+'/pacientes/novo');await page.getByRole('heading',{name:'Cadastrar paciente',exact:true}).waitFor();
+  await page.goto(base+'/pacientes/novo');await page.getByRole('heading',{name:'Cadastrar usuário',exact:true}).waitFor();
   const dados=await (await unidades).json();
   assert(Array.isArray(dados)&&dados.some(u=>u.nomeUsf==='USF sintética A'),'API deve retornar a USF sintética A');
   await page.locator('#usfReferencia option').filter({hasText:'USF sintética A'}).waitFor({state:'attached'});
@@ -108,11 +108,11 @@ try {
   });
   await step('unidade B não consulta prontuário antes de possuir vínculo',async()=>{
     await get(b,api+'/pacientes/'+pessoa+'/detalhe',404);
-    const p=b.page;await p.goto(base+'/pacientes');await p.getByRole('heading',{name:'Pacientes',exact:true}).waitFor();
+    const p=b.page;await p.goto(base+'/pacientes');await p.getByRole('heading',{name:'Usuários',exact:true}).waitFor();
     const consulta=expectResponse(p,'GET',api+'/pacientes/pesquisa',200,u=>u.searchParams.get('q')===cpf);
     await p.getByPlaceholder('Nome, CPF ou CNS').fill(cpf);
     const r=await consulta;assert.equal((await r.json()).pacientes.length,0,'Sem paciente local na USF B');
-    await p.getByText('Nenhum paciente encontrado.',{exact:true}).waitFor();
+    await p.getByText('Nenhum usuário encontrado.',{exact:true}).waitFor();
   });
   await step('recepção B confirma identidade e cria somente vínculo local',async()=>{
     const p=b.page;await openForm(p);await p.locator('#cpf-existente').fill(cpf);
@@ -120,7 +120,7 @@ try {
     await p.getByRole('button',{name:'Conferir cadastro existente'}).click();
     const identity=await (await consulta).json();assert.equal(identity.nome,nome);
     assert.equal(identity.idPublico,undefined,'Conferência não devolve identidade técnica');
-    await p.getByRole('heading',{name:'Confira com o paciente antes de continuar'}).waitFor();
+    await p.getByRole('heading',{name:'Confira com o usuário antes de continuar'}).waitFor();
     const confirmar=p.getByRole('button',{name:'Confirmar e vincular à minha unidade'});
     assert(await confirmar.isDisabled());await p.locator('app-cadastro-existente input[type=checkbox]').check();
     await p.locator('#modalidade-vinculo').selectOption('GRUPO_TERAPEUTICO');
@@ -320,7 +320,7 @@ try {
     await item.getByText(alertaConfirmado.avisoAdicional,{exact:true}).waitFor();
     await shot(p,'busca-ativa-rf22');
     const resp=expectResponse(p,'POST',api+'/pacientes/'+pessoa+'/vinculos/'+localA+'/busca-ativa/visualizacao',200);
-    await item.getByRole('button',{name:'Ver paciente',exact:true}).click();
+    await item.getByRole('button',{name:'Ver usuário',exact:true}).click();
     const registro=await (await resp).json();
     assert.equal(registro.evento.tipoEvento,'VISUALIZACAO_ALERTA');
     assert.equal(registro.evento.pacienteId,pessoa);
@@ -396,7 +396,7 @@ try {
     const retorno=await (await busca).json();
     assert(retorno.pacientes.some(x=>x.idPublico===pessoa&&x.vinculo===localA));
     await p.locator('ul.results button').filter({hasText:nome}).click();
-    await p.getByRole('button',{name:'Adicionar paciente',exact:true}).click();
+    await p.getByRole('button',{name:'Adicionar usuário',exact:true}).click();
     await p.locator('ul.selected').getByText(nome,{exact:true}).waitFor();
     // Select the dynamic option after the other fields and async search have settled.
     await p.locator('#coordenador').selectOption(coordenador);
@@ -540,7 +540,7 @@ try {
     await p.locator('#paciente').fill(cpf);
     assert((await (await busca).json()).pacientes.some(x=>x.idPublico===pessoa&&x.vinculo===localA));
     await p.locator('ul.results button').filter({hasText:nome}).click();
-    await p.getByRole('button',{name:'Adicionar paciente',exact:true}).click();
+    await p.getByRole('button',{name:'Adicionar usuário',exact:true}).click();
     await p.locator('ul.selected').getByText(nome,{exact:true}).waitFor();
     await p.locator('#coordenador').selectOption(coordenador);
     await p.locator('form.ng-valid').waitFor();
@@ -1288,7 +1288,7 @@ try {
     await p.getByRole('button',{name:'Conferir cadastro existente'}).click();
     const identidade=await (await consulta).json();
     assert.equal(identidade.nome,nome);assert.equal(identidade.idPublico,undefined);
-    await p.getByRole('heading',{name:'Confira com o paciente antes de continuar'}).waitFor();
+    await p.getByRole('heading',{name:'Confira com o usuário antes de continuar'}).waitFor();
     const confirmar=p.getByRole('button',{name:'Confirmar e vincular à minha unidade'});
     assert(await confirmar.isDisabled());
     await p.locator('app-cadastro-existente input[type=checkbox]').check();
@@ -1397,7 +1397,7 @@ try {
     await p.locator('#paciente').fill(cpf);
     assert((await (await busca).json()).pacientes.some(x=>x.idPublico===pessoa&&x.vinculo===localCaps));
     await p.locator('ul.results button').filter({hasText:nome}).click();
-    await p.getByRole('button',{name:'Adicionar paciente',exact:true}).click();
+    await p.getByRole('button',{name:'Adicionar usuário',exact:true}).click();
     await p.locator('ul.selected').getByText(nome,{exact:true}).waitFor();
     await p.locator('#coordenador').selectOption(profCapsId);
     await p.locator('form.ng-valid').waitFor();

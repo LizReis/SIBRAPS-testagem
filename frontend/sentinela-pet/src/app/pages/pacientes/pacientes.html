@@ -1,11 +1,11 @@
 <main class="sibraps-page page">
   <header class="page-head">
     <div>
-      <h1>Pacientes</h1>
-      <p>Consulte, filtre e acompanhe os pacientes cadastrados na unidade.</p>
-    </div><a *ngIf="podeCadastrar" routerLink="/pacientes/novo" class="primary">+ Cadastrar novo paciente</a>
+      <h1>Usuários</h1>
+      <p>Consulte, filtre e acompanhe os usuários cadastrados na unidade.</p>
+    </div><a *ngIf="podeCadastrar" routerLink="/pacientes/novo" class="primary">+ Cadastrar novo usuário</a>
   </header>
-  <section class="filters" aria-label="Filtros de pacientes"><label>Buscar paciente<input [(ngModel)]="termo"
+  <section class="filters" aria-label="Filtros de usuários"><label>Buscar usuário<input [(ngModel)]="termo"
         (input)="pesquisar()" placeholder="Nome, CPF ou CNS"></label><label>Classificação<select
         [(ngModel)]="classificacao" (change)="filtrar()">
         <option value="">Todas</option>
@@ -28,7 +28,7 @@
         <option value="AMBOS">Ambos</option>
       </select></label><button (click)="limpar()">Limpar</button></section>
   <section class="metrics" *ngIf="dados">
-    <article><small>PACIENTES ATIVOS</small><strong>{{dados.resumo.pacientesAtivos}}</strong>
+    <article><small>USUÁRIOS ATIVOS</small><strong>{{dados.resumo.pacientesAtivos}}</strong>
       <small *ngIf="dados.resumo.estadoNaoConfirmado !== undefined">{{dados.resumo.estadoNaoConfirmado}} vínculo(s) com estado não confirmado, fora dos ativos confirmados</small></article>
     <article><small>EM ATENÇÃO</small><strong class="yellow">{{dados.resumo.emAtencao}}</strong></article>
     <article><small>BUSCA ATIVA</small><strong class="red">{{dados.resumo.buscaAtiva}}</strong></article>
@@ -37,15 +37,15 @@
     </article>
   </section>
   <section class="list">
-    <h2>Lista de pacientes <small>{{dados ? dados.totalRegistros + ' registros' : '—'}}</small></h2>
-    <div aria-live="polite" class="state" *ngIf="carregando">Carregando pacientes…</div>
+    <h2>Lista de usuários <small>{{dados ? dados.totalRegistros + ' registros' : '—'}}</small></h2>
+    <div aria-live="polite" class="state" *ngIf="carregando">Carregando usuários…</div>
     <p class="state" role="alert" *ngIf="erroConsulta">{{ erroConsulta }}</p>
     <p class="state" *ngIf="buscaIncompleta">Informe pelo menos três letras ou um CPF/CNS completo.</p>
     <div class="table-wrap" *ngIf="dados && !carregando && !erroConsulta && !buscaIncompleta">
       <table>
         <thead>
           <tr>
-            <th>PACIENTE</th>
+            <th>USUÁRIO</th>
             <th>DOCUMENTO</th>
             <th>UNIDADE</th>
             <th>FALTAS</th>
@@ -56,7 +56,7 @@
         </thead>
         <tbody>
           <tr *ngFor="let p of dados.pacientes">
-            <td data-label="Paciente">
+            <td data-label="Usuário">
               <div class="person"><span
                   class="avatar">{{iniciais(p.nome)}}</span><span><b>{{p.nome}}</b><small>{{label(p.tipoAcompanhamento)}}</small><small *ngIf="p.statusPaciente === 'OBITO'" class="obito-lista">Óbito</small></span>
               </div>
@@ -78,7 +78,7 @@
           </tr>
         </tbody>
       </table>
-      <p class="empty" *ngIf="!dados.pacientes.length">Nenhum paciente encontrado.</p>
+      <p class="empty" *ngIf="!dados.pacientes.length">Nenhum usuário encontrado.</p>
     </div>
     <footer *ngIf="dados && dados.totalRegistros"><span>Mostrando
         {{pagina*tamanho+1}}–{{Math.min((pagina+1)*tamanho,dados.totalRegistros)}} de {{dados.totalRegistros}}</span>

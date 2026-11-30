@@ -47,7 +47,7 @@ describe('Painel', () => {
   });
   it('mostra estado vazio', () => {
     service.buscarResumo.mockReturnValue(of({ ...payload, pacientesPrioritarios: [] })); fixture.detectChanges();
-    expect(fixture.nativeElement.textContent).toContain('Nenhum paciente prioritário confirmado');
+    expect(fixture.nativeElement.textContent).toContain('Nenhum usuário prioritário confirmado');
   });
   it('mostra erro e permite tentar novamente', () => {
     service.buscarResumo.mockReturnValue(throwError(() => new Error('falha'))); fixture.detectChanges();

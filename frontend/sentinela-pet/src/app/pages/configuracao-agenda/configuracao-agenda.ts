@@ -1,9 +1,9 @@
 import { interpretarErroHttp } from '../../services/erro-http';
 import { CommonModule } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { ChangeDetectorRef, Component, HostListener, OnInit } from '@angular/core';
+import { ChangeDetectorRef, Component, HostListener, OnInit, OnDestroy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { catchError, finalize, forkJoin, Observable, of } from 'rxjs';
+import { catchError, finalize, forkJoin, Observable, of, Subject, Subscription, takeUntil } from 'rxjs';
 
 
 import { BloqueioAgendaDTO, BloqueioAgendaService } from '../../services/bloqueio-agenda-service';
@@ -42,7 +42,9 @@ type DiaSemanaOption = {
   templateUrl: './configuracao-agenda.html',
   styleUrl: './configuracao-agenda.css',
 })
-export class ConfiguracaoAgenda implements OnInit {
+export class ConfiguracaoAgenda implements OnInit, OnDestroy {
+  private readonly destroy$ = new Subject<void>();
+  private consulta?: Subscription;
   readonly diasSemana: DiaSemanaOption[] = [
     { valor: 'MONDAY', label: 'Segunda-feira', curto: 'SEG' },
     { valor: 'TUESDAY', label: 'Terça-feira', curto: 'TER' },
@@ -114,7 +116,7 @@ export class ConfiguracaoAgenda implements OnInit {
   ) {}
 
   ngOnInit(): void {
-    this.usuarioLogadoService.obterUsuarioLogado().subscribe({
+    this.usuarioLogadoService.obterUsuarioLogado().pipe(takeUntil(this.destroy$), finalize(() => this.cdr.markForCheck())).subscribe({
       next: (usuario) => {
         this.isAdmin = usuario.tipoUsuario === 'ADMINISTRADOR';
         this.isRecepcao = usuario.tipoUsuario === 'RECEPCAO';
@@ -136,7 +138,7 @@ export class ConfiguracaoAgenda implements OnInit {
   }
 
   carregarProfissionais(): void {
-    this.profissionalService.listarParaSelecao().subscribe({
+    this.profissionalService.listarParaSelecao().pipe(takeUntil(this.destroy$), finalize(() => this.cdr.markForCheck())).subscribe({
       next: (profissionais) => {
         this.profissionais = profissionais;
       },
@@ -146,7 +148,13 @@ export class ConfiguracaoAgenda implements OnInit {
     });
   }
 
+  ngOnDestroy(): void {
+    this.destroy$.next();
+    this.destroy$.complete();
+  }
+
   onProfissionalSelecionado(): void {
+    this.consulta?.unsubscribe();
     this.limparDados();
 
     if (this.profissionalSelecionadoId) {
@@ -163,12 +171,13 @@ export class ConfiguracaoAgenda implements OnInit {
   }
 
   carregarDados(usuarioId?: string): void {
+    this.consulta?.unsubscribe();
     this.carregandoDados = true;
     this.erroGeral = null;
 
     const erros: string[] = [];
 
-    forkJoin({
+    this.consulta = forkJoin({
       disponibilidades: this.disponibilidadeService
         .listar(usuarioId)
         .pipe(
@@ -198,7 +207,10 @@ export class ConfiguracaoAgenda implements OnInit {
           ),
         ),
     })
-      .pipe(finalize(() => (this.carregandoDados = false)))
+      .pipe(takeUntil(this.destroy$), finalize(() => {
+        this.carregandoDados = false;
+        this.cdr.markForCheck();
+      }))
       .subscribe({
         next: (dados) => {
           this.disponibilidades = this.ordenarHorarios(dados.disponibilidades);
@@ -496,7 +508,10 @@ export class ConfiguracaoAgenda implements OnInit {
     this.definirSalvando(tipo, true);
     this.definirErro(tipo, null);
 
-    observable.pipe(finalize(() => this.definirSalvando(tipo, false))).subscribe({
+    observable.pipe(takeUntil(this.destroy$), finalize(() => {
+      this.definirSalvando(tipo, false);
+      this.cdr.markForCheck();
+    })).subscribe({
       next: () => {
         this.modal = null;
         this.acaoExclusao = null;

@@ -20,10 +20,10 @@
   <div class="page-grid">
     <div class="steps">
       <section class="step-card">
-        <h2><span class="step-number">1</span>Selecionar paciente</h2>
-        <ng-container *ngIf="!pacienteSelecionado; else selected"><label for="busca">Paciente</label><input id="busca"
+        <h2><span class="step-number">1</span>Selecionar usuário</h2>
+        <ng-container *ngIf="!pacienteSelecionado; else selected"><label for="busca">Usuário</label><input id="busca"
             type="search" [(ngModel)]="termoPesquisaPaciente" (input)="pesquisarPaciente()"
-            placeholder="Buscar paciente por nome, CPF ou CNS">
+            placeholder="Buscar usuário por nome, CPF ou CNS">
           <p class="helper">Digite 3 letras, um CPF com 11 dígitos ou CNS com 15 dígitos.</p>
           <div class="results" role="listbox" *ngIf="resultadosPacientes.length"><button type="button" role="option"
               aria-selected="false" *ngFor="let p of resultadosPacientes"
@@ -31,10 +31,10 @@
                     *ngIf="p.cns">• CNS: {{p.cns}}</i></small><small
                   *ngIf="p.dataNascimento">{{formatarData(p.dataNascimento)}} ({{idade(p.dataNascimento)}} anos) •
                   {{labelEnum(p.tipoAcompanhamento)}}</small></span><b>Selecionar</b></button></div>
-          <p class="state" aria-live="polite" *ngIf="buscandoPaciente">Buscando pacientes...</p>
+          <p class="state" aria-live="polite" *ngIf="buscandoPaciente">Buscando usuários...</p>
           <p class="state error-text" role="alert" *ngIf="erroPesquisaPaciente">{{ erroPesquisaPaciente }}</p>
           <p class="state" aria-live="polite" *ngIf="pesquisaRealizada&&!buscandoPaciente&&!erroPesquisaPaciente&&!resultadosPacientes.length">
-            Nenhum paciente encontrado.</p>
+            Nenhum usuário encontrado.</p>
         </ng-container>
         <ng-template #selected>
           <div class="selected"><span class="avatar" aria-hidden="true">♙</span><span
@@ -45,7 +45,7 @@
                 ({{idade(pacienteSelecionado!.dataNascimento)}}
                 anos)</small><small>{{labelEnum(pacienteSelecionado!.tipoAcompanhamento)}}</small></span><b
               class="badge">✓ Selecionado</b><button type="button" class="secondary" *ngIf="!modoRemarcacao"
-              (click)="trocarPaciente()">Trocar paciente</button><small *ngIf="modoRemarcacao">Somente leitura</small>
+              (click)="trocarPaciente()">Trocar usuário</button><small *ngIf="modoRemarcacao">Somente leitura</small>
           </div>
         </ng-template>
         <p class="state error-text" role="alert" *ngIf="errosPorCampo['pacienteId']">{{ errosPorCampo['pacienteId'] }}</p>
@@ -54,10 +54,11 @@
         <h2><span class="step-number">2</span>Escolher profissional e data</h2>
         <div class="fields">
           <div><label for="prof">Profissional</label><select id="prof" [(ngModel)]="profissionalSelecionadoId"
-              (change)="trocarProfissional()" [disabled]="modoRemarcacao || salvando">
+              (change)="trocarProfissional()" [disabled]="!identidadeConfirmada || modoRemarcacao || !!profissionalProprio || salvando">
               <option [ngValue]="null">Selecione o profissional</option>
               <option *ngFor="let p of profissionais" [value]="p.idPublico">{{p.nome}}</option>
             </select>
+            <p class="helper" *ngIf="profissionalProprio">Como profissional, você agenda e remarca apenas na sua própria agenda.</p>
             <p class="state error-text" role="alert" *ngIf="errosPorCampo['usuarioId']">{{ errosPorCampo['usuarioId'] }}</p>
           </div>
         </div>
@@ -129,7 +130,7 @@
         </svg>Resumo do agendamento</h2>
       <dl>
         <div>
-          <dt>Paciente</dt>
+          <dt>Usuário</dt>
           <dd><strong>{{pacienteSelecionado?.nome||'Não selecionado'}}</strong><small
               *ngIf="pacienteSelecionado">{{pacienteSelecionado.cpf?formatarCpf(pacienteSelecionado.cpf):pacienteSelecionado.cns}}</small>
           </dd>

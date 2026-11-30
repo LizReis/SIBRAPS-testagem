@@ -105,7 +105,7 @@ describe('CadastroPaciente', () => {
 
     expect(fixture.nativeElement.querySelector('app-cadastro-existente')).toBeNull();
     expect((fixture.nativeElement.querySelector('h1') as HTMLElement).textContent)
-      .toContain('Editar paciente');
+      .toContain('Editar usuário');
   });
 
   it('vinculo existente confirmado bloqueia o POST legado mesmo se tentar salvar', () => {

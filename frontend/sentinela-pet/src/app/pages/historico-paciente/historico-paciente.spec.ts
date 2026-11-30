@@ -22,7 +22,7 @@ describe('HistoricoPaciente', () => {
     await TestBed.configureTestingModule({
       imports: [HistoricoPaciente],
       providers: [
-        { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => 'paciente-publico' } } } },
+        { provide: ActivatedRoute, useValue: { paramMap: of({ get: () => 'paciente-publico' }), queryParamMap: of({ get: () => null }) } },
         { provide: Router, useValue: { navigate } },
         { provide: PacienteService, useValue: { buscarHistorico } },
       ],

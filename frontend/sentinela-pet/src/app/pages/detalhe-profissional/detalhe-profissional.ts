@@ -1,6 +1,8 @@
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { Subscription, finalize } from 'rxjs';
 import { interpretarErroHttp } from '../../services/erro-http';
 import { CommonModule } from '@angular/common';
-import { ChangeDetectorRef, Component, OnInit, inject } from '@angular/core';
+import { ChangeDetectorRef, Component, DestroyRef, OnInit, inject } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 
 import {
@@ -19,6 +21,9 @@ import { UsuarioLogadoService } from '../../services/usuario-logado-service';
 })
 export class DetalheProfissional implements OnInit {
   private readonly cdr = inject(ChangeDetectorRef);
+  private readonly destroy = inject(DestroyRef);
+  private consulta?: Subscription;
+  private exclusao?: Subscription;
   profissional: ProfissionalPayload | null = null;
 
   carregando = false;
@@ -36,36 +41,38 @@ export class DetalheProfissional implements OnInit {
   ) {}
 
   ngOnInit(): void {
-    this.usuarioLogadoService
-      .obterUsuarioLogado()
-      .subscribe({
-        next: usuario => this.podeGerenciar = usuario.tipoUsuario === 'ADMINISTRADOR',
-        error: () => this.podeGerenciar = false,
-      });
+    this.usuarioLogadoService.obterUsuarioLogado().pipe(
+      takeUntilDestroyed(this.destroy), finalize(() => this.cdr.markForCheck()),
+    ).subscribe({
+      next: usuario => this.podeGerenciar = usuario.tipoUsuario === 'ADMINISTRADOR',
+      error: () => this.podeGerenciar = false,
+    });
 
-    const idPublico = this.route.snapshot.paramMap.get('id');
-
-    if (!idPublico) {
-      this.erro = 'Profissional não informado.';
-      return;
-    }
-
-    this.carregarProfissional(idPublico);
+    this.route.paramMap.pipe(takeUntilDestroyed(this.destroy)).subscribe(params => {
+      this.exclusao?.unsubscribe();
+      this.excluindo = this.confirmandoExclusao = false;
+      this.carregarProfissional(params.get('id') ?? '');
+    });
   }
 
   carregarProfissional(idPublico: string): void {
-    this.carregando = true;
-    this.erro = null;
+    this.consulta?.unsubscribe();
+    this.profissional = null;
+    this.carregando = !!idPublico;
+    this.erro = idPublico ? null : 'Profissional não informado.';
+    this.cdr.markForCheck();
+    if (!idPublico) return;
 
-    this.profissionalService.buscarPorId(idPublico).subscribe({
-      next: (profissional) => {
-        this.profissional = profissional;
+    this.consulta = this.profissionalService.buscarPorId(idPublico).pipe(
+      takeUntilDestroyed(this.destroy),
+      finalize(() => {
         this.carregando = false;
-      },
-      error: (erro) => {
-        this.erro = interpretarErroHttp(erro, { padrao: 'Não foi possível carregar os dados do profissional.' }).mensagem;
         this.cdr.markForCheck();
-        this.carregando = false;
+      }),
+    ).subscribe({
+      next: profissional => this.profissional = profissional,
+      error: erro => {
+        this.erro = interpretarErroHttp(erro, { padrao: 'Não foi possível carregar os dados do profissional.' }).mensagem;
       },
     });
   }
@@ -92,7 +99,7 @@ export class DetalheProfissional implements OnInit {
 
     this.excluindo = true;
 
-    this.profissionalService.remover(this.profissional.idPublico).subscribe({
+    this.exclusao = this.profissionalService.remover(this.profissional.idPublico).pipe(takeUntilDestroyed(this.destroy)).subscribe({
       next: () => {
         this.excluindo = false;
         this.router.navigate(['/profissionais']);

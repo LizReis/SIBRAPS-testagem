@@ -25,7 +25,7 @@
               <div class="notification-actions">
                 <a #destino [routerLink]="item.tipo === 'SOLICITADO' ? ['/pendencias-clinicas'] : ['/pacientes/detalhes', item.pacienteId]"
                   [queryParams]="item.tipo === 'SOLICITADO' ? {} : {vinculo: item.vinculo}"
-                  (click)="ler(item); fecharNotificacoes()">{{ item.tipo === 'SOLICITADO' ? 'Ver solicitações' : 'Ver paciente' }}</a>
+                  (click)="ler(item); fecharNotificacoes()">{{ item.tipo === 'SOLICITADO' ? 'Ver solicitações' : 'Ver usuário' }}</a>
                 @if (!item.lida) { <button type="button" (click)="ler(item, destino)">Marcar como lida</button> }
               </div>
             </li>

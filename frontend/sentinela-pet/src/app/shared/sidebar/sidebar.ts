@@ -20,7 +20,7 @@ export class Sidebar implements OnInit {
     { label: 'Início', route: '/inicio', icon: 'bi-house' },
     { label: 'Painel', route: '/painel', icon: 'bi-bar-chart' },
     { label: 'Agenda', route: '/agenda', icon: 'bi-calendar3' },
-    { label: 'Pacientes', route: '/pacientes', icon: 'bi-people' },
+    { label: 'Usuários', route: '/pacientes', icon: 'bi-people' },
     { label: 'Profissionais', route: '/profissionais', icon: 'bi-person-plus' },
     { label: 'Grupo Terapêutico', route: '/grupos-terapeuticos', icon: 'bi-people-fill' },
     { label: 'Relatórios', route: '/relatorios', icon: 'bi-file-earmark-medical' },

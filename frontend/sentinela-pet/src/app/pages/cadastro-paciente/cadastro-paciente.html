@@ -11,9 +11,9 @@
         </svg>
       </span>
       <div>
-        <h1>{{ modoEdicao ? 'Editar paciente' : 'Cadastrar paciente' }}</h1>
+        <h1>{{ modoEdicao ? 'Editar usuário' : 'Cadastrar usuário' }}</h1>
         <p>{{ modoEdicao
-          ? 'Atualize os dados cadastrais compartilhados do paciente.'
+          ? 'Atualize os dados cadastrais compartilhados do usuário.'
           : 'Preencha os dados essenciais para iniciar o acompanhamento no SIBRAPS.' }}</p>
       </div>
     </div>
@@ -25,14 +25,14 @@
   <button type="button" *ngIf="cadastroDesatualizado && idPublico" [disabled]="carregandoPaciente"
     (click)="carregarPaciente(idPublico)">Carregar cadastro atual e revisar as alterações</button>
   <div class="loading-message" aria-live="polite" *ngIf="carregandoPaciente">
-    Carregando dados do paciente…
+    Carregando dados do usuário…
   </div>
 
 
   <app-cadastro-existente *ngIf="!modoEdicao"
     (cadastroNaoLocalizado)="iniciarNovoCadastro($event)"
     (vinculoConfirmado)="onVinculoExistenteConfirmado()"></app-cadastro-existente>
-  <button type="button" *ngIf="vinculoExistenteConfirmado && !modoEdicao" (click)="cancelar()">Voltar à lista de pacientes</button>
+  <button type="button" *ngIf="vinculoExistenteConfirmado && !modoEdicao" (click)="cancelar()">Voltar à lista de usuários</button>
 
   <form id="form-novo-paciente" *ngIf="!vinculoExistenteConfirmado || modoEdicao"
     [formGroup]="pacienteForm" (ngSubmit)="salvarPaciente()" autocomplete="on">
@@ -42,7 +42,7 @@
         <div class="form-grid">
           <label for="nome">Nome completo *
             <input #nomePacienteNovo id="nome" name="patient-name" type="text" autocomplete="name"
-              formControlName="nome" placeholder="Digite o nome do paciente">
+              formControlName="nome" placeholder="Digite o nome do usuário">
             <small *ngIf="campoInvalido('nome') || errosPorCampo['nome']">
               {{ mensagemErro('nome', 'Nome é obrigatório.') }}
             </small>
@@ -191,7 +191,7 @@
       <section class="form-section" formGroupName="endereco" aria-labelledby="titulo-endereco">
         <h2 id="titulo-endereco"><span class="step-number">3</span>Endereço e referência territorial</h2>
         <p class="notice" *ngIf="pacienteForm.controls.situacaoRua.value === true">
-          Para paciente em situação de rua, o endereço não é obrigatório.
+          Para usuário em situação de rua, o endereço não é obrigatório.
         </p>
         <div class="form-grid">
           <label for="cep">CEP <span *ngIf="pacienteForm.controls.situacaoRua.value !== true">*</span>

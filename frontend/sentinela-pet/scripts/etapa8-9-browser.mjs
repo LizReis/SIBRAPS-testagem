@@ -185,7 +185,7 @@ try {
       await page.waitForURL('**/inicio');
       await visible(page.locator('.quick-action[href="/pacientes/novo"]'));
       await layout(page);
-      assert.equal(await page.locator('.quick-action[href="/agenda/novo"]').count(),perfil==='RECEPCAO'?1:0,'Atalho de agendamento conforme perfil');
+      assert.equal(await page.locator('.quick-action[href="/agenda/novo"]').count(),['RECEPCAO','PROFISSIONAL'].includes(perfil)?1:0,'Atalho de agendamento conforme perfil');
       assert.equal(await page.locator('app-sidebar a[href="/pendencias-clinicas"]').count(),0,'Menu de pendências restrito ao administrador');
       await page.goto(base+'/pendencias-clinicas'); await page.waitForURL('**/inicio');
       await visible(page.getByRole('heading',{name:'Visão geral da unidade'}));

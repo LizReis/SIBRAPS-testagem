@@ -67,7 +67,7 @@ public class ConsultasVinculoController {
 
     @GetMapping("/agendamentos/{id}")
     AgendamentoDTO agendamento(@PathVariable Long id) {
-        return fatos.atendimento(id);
+        return fatos.atendimentoDaAgenda(id);
     }
 
     @GetMapping("/agendamentos/agenda/{data}")

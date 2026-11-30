@@ -308,7 +308,7 @@ export class CadastroPaciente implements OnInit {
       },
 
       error: (erro) => {
-        this.erroGeral = interpretarErroHttp(erro, { padrao: 'Não foi possível carregar os dados do paciente.' }).mensagem;
+        this.erroGeral = interpretarErroHttp(erro, { padrao: 'Não foi possível carregar os dados do usuário.' }).mensagem;
         this.carregandoPaciente = false;
         this.cdr.markForCheck();
       },
@@ -458,7 +458,7 @@ export class CadastroPaciente implements OnInit {
   }
 
   private tratarErro(erro: HttpErrorResponse): void {
-    const resultado = interpretarErroHttp(erro, { escrita: true, padrao: 'Não foi possível salvar os dados do paciente.' });
+    const resultado = interpretarErroHttp(erro, { escrita: true, padrao: 'Não foi possível salvar os dados do usuário.' });
     for (const campo of resultado.campos) {
       if (this.pacienteForm.get(campo.fieldName)) this.errosPorCampo[campo.fieldName] = campo.message;
     }

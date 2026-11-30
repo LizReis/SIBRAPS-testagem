@@ -162,22 +162,22 @@ export class AgendarGrupoTerapeutico implements OnInit, OnDestroy {
     this.resultados = [];
     this.mensagemPesquisa =
       p.statusPaciente !== "ATIVO"
-        ? "Este paciente está inativo e não pode ser incluído."
+        ? "Este usuário está inativo e não pode ser incluído."
         : "";
   }
 
   adicionarPaciente(): void {
     const p = this.pacienteSelecionado;
     if (!p?.idPublico) {
-      this.mensagemPesquisa = "Selecione um paciente nos resultados da busca.";
+      this.mensagemPesquisa = "Selecione um usuário nos resultados da busca.";
       return;
     }
     if (p.statusPaciente !== "ATIVO") {
-      this.mensagemPesquisa = "Somente pacientes ativos podem ser incluídos.";
+      this.mensagemPesquisa = "Somente usuários ativos podem ser incluídos.";
       return;
     }
     if (this.participantes.some((item) => item.idPublico === p.idPublico)) {
-      this.mensagemPesquisa = "Este paciente já foi adicionado.";
+      this.mensagemPesquisa = "Este usuário já foi adicionado.";
       return;
     }
     this.participantes = [...this.participantes, p];
@@ -355,7 +355,7 @@ export class AgendarGrupoTerapeutico implements OnInit, OnDestroy {
           return req.pipe(
             catchError((erro: HttpErrorResponse) => {
               if (erro.status !== 404) {
-                this.mensagemPesquisa = interpretarErroHttp(erro, { padrao: 'Não foi possível consultar os pacientes da unidade.' }).mensagem;
+                this.mensagemPesquisa = interpretarErroHttp(erro, { padrao: 'Não foi possível consultar os usuários da unidade.' }).mensagem;
               }
               return of<PacienteSelecao[]>([]);
             }),

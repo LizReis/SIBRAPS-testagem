@@ -1,8 +1,8 @@
 import { DatePipe } from '@angular/common';
-import { Component, DestroyRef, EventEmitter, Input, OnInit, Output, HostListener, ElementRef, inject, signal, viewChild } from '@angular/core';
+import { ChangeDetectorRef, Component, DestroyRef, EventEmitter, Input, OnInit, Output, HostListener, ElementRef, inject, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NavigationStart, Router, RouterLink } from '@angular/router';
-import { EMPTY, Subject, catchError, merge, switchMap, take, timer } from 'rxjs';
+import { EMPTY, Subject, catchError, finalize, merge, switchMap, take, timer } from 'rxjs';
 import { Notificacao, NotificacaoService, mensagensNotificacao } from '../../services/notificacao-service';
 import { UsuarioLogadoDTO, UsuarioLogadoService } from '../../services/usuario-logado-service';
 
@@ -20,6 +20,7 @@ export class Header implements OnInit {
   private readonly area = viewChild<ElementRef<HTMLElement>>('areaNotificacoes');
   private readonly sino = viewChild<ElementRef<HTMLButtonElement>>('sino');
   private readonly notificacoes = inject(NotificacaoService);
+  private readonly cdr = inject(ChangeDetectorRef);
   private readonly destroy = inject(DestroyRef);
   private readonly atualizar = new Subject<void>();
   readonly caixaAberta = signal(false);
@@ -38,7 +39,7 @@ export class Header implements OnInit {
     this.router.events.pipe(takeUntilDestroyed(this.destroy)).subscribe(evento => {
       if (evento instanceof NavigationStart) this.fecharNotificacoes();
     });
-    this.usuarioLogadoService.obterUsuarioLogado().pipe(take(1)).subscribe({
+    this.usuarioLogadoService.obterUsuarioLogado().pipe(take(1), takeUntilDestroyed(this.destroy), finalize(() => this.cdr.markForCheck())).subscribe({
       next: (usuario: UsuarioLogadoDTO) => {
         this.userName = usuario.nome;
         this.userRole = this.roleLabel(usuario.tipoUsuario);

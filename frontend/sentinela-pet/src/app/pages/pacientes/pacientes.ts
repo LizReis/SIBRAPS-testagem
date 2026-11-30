@@ -135,7 +135,7 @@ export class Pacientes implements OnInit, OnDestroy {
     private falharConsulta(erro: unknown): void {
         this.dados = undefined;
         this.carregando = false;
-        this.erroConsulta = interpretarErroHttp(erro, { padrao: 'Não foi possível consultar a lista de pacientes.' }).mensagem;
+        this.erroConsulta = interpretarErroHttp(erro, { padrao: 'Não foi possível consultar a lista de usuários.' }).mensagem;
         this.cdr.markForCheck();
     }
     limpar() {

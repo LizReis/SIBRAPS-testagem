@@ -86,7 +86,7 @@ async function login(perfil, grupo) {
 
 try {
   await mkdir(output, { recursive: true });
-  let profissional, recepcao, admin, cadastro, grupo;
+  let profissional, recepcao, admin, cadastro, grupo, reservaPropria;
   await fase('login dos três perfis e símbolo oficial renderizado', async () => {
     profissional = await login('PROFISSIONAL', 'a');
     recepcao = await login('RECEPCAO', 'b');
@@ -140,12 +140,14 @@ try {
     assert.equal((await recepcao.consulta('/api/pacientes/pesquisa?q=' + cpf)).totalRegistros, 0);
     await recepcao.consulta('/api/pacientes/' + cadastro.paciente + '/detalhe', 404);
   });
-  await fase('seleção clínica local e agendamento individual', async () => {
-    const p = admin.page;
+  await fase('seleção clínica local e agendamento na própria agenda profissional', async () => {
+    const p = profissional.page;
     await p.goto(base + '/agenda/novo');
     await p.locator('#busca').fill(cpf);
     await p.getByRole('option').filter({ hasText: nome }).click();
-    await p.locator('#prof').selectOption(profissional.me.idPublico);
+    await p.getByText('Como profissional, você agenda e remarca apenas na sua própria agenda.').waitFor();
+    assert.equal(await p.locator('#prof').inputValue(), profissional.me.idPublico);
+    assert(await p.locator('#prof').isDisabled());
     const dia = p.locator('[data-dia="2026-11-25"]');
     await dia.waitFor();
     assert(await dia.isEnabled());
@@ -164,20 +166,34 @@ try {
     await p.setViewportSize({ width: 1280, height: 850 });
     const [reserva] = await Promise.all([resposta(p, 'POST', '/api/agendamentos', 201),
       p.getByRole('button', { name: 'Confirmar agendamento', exact: true }).click()]);
-    assert.equal((await reserva.json()).situacaoReserva, 'AGENDADA');
+    reservaPropria = await reserva.json();
+    assert.equal(reservaPropria.situacaoReserva, 'AGENDADA');
+    assert.equal(reservaPropria.usuarioId, profissional.me.idPublico);
+  });
+  await fase('agendamentos renderizados após HTTP sem interação', async () => {
+    const p = profissional.page;
+    const pessoa = '/pacientes/detalhes/' + cadastro.paciente;
+    await p.goto(base + pessoa + '?vinculo=' + cadastro.vinculo);
+    const retorno = p.getByRole('link', { name: 'Agendamentos', exact: true });
+    await Promise.all([resposta(p, 'GET', '/api/pacientes/' + cadastro.paciente + '/agendamentos', 200), retorno.click()]);
+    await p.getByRole('heading', { name: new RegExp(nome) }).waitFor();
+    await p.locator('tbody').getByText('09:00', { exact: true }).waitFor();
+    const novaReserva = p.getByRole('link', { name: 'Novo atendimento', exact: true });
+    await novaReserva.waitFor();
+    assert.equal(new URL(p.url()).searchParams.get('vinculo'), cadastro.vinculo);
   });
   await fase('confirmação explícita na outra unidade e seleção em grupo', async () => {
     const p = recepcao.page;
     await p.goto(base + '/pacientes/novo');
     await p.locator('#cpf-existente').fill(cpf);
     await p.getByRole('button', { name: 'Conferir cadastro existente' }).click();
-    await p.getByRole('heading', { name: 'Confira com o paciente antes de continuar' }).waitFor();
+    await p.getByRole('heading', { name: 'Confira com o usuário antes de continuar' }).waitFor();
     const confirmar = p.getByRole('button', { name: 'Confirmar e vincular à minha unidade' });
     assert(await confirmar.isDisabled());
     await p.locator('app-cadastro-existente input[type=checkbox]').check();
     await p.locator('#modalidade-vinculo').selectOption('GRUPO_TERAPEUTICO');
     await Promise.all([resposta(p, 'POST', '/api/pacientes/cadastro-unico/confirmar-vinculo', 204), confirmar.click()]);
-    await p.getByRole('button', { name: 'Voltar à lista de pacientes' }).click();
+    await p.getByRole('button', { name: 'Voltar à lista de usuários' }).click();
     await p.getByText(nome, { exact: true }).waitFor();
     const detalhe = await recepcao.consulta('/api/pacientes/' + cadastro.paciente + '/detalhe');
     assert.notEqual(detalhe.paciente.vinculo, cadastro.vinculo);
@@ -410,6 +426,66 @@ try {
       }
     });
   }
+  await fase('revisões clínicas, origem, resoluções e retorno com vínculo', async () => {
+    const p = profissional.page;
+    const a = admin.page;
+    const detalhe = '/pacientes/detalhes/' + cadastro.paciente;
+    const tela = detalhe + '/revisoes/' + cadastro.vinculo;
+    await p.goto(base + tela);
+    const registros = p.getByRole('table', { name: 'Registros disponíveis para revisão' });
+    const linha = registros.getByRole('row').filter({ hasText: '25/11/2026 09:00' }).first();
+    await linha.waitFor();
+    assert.equal(await p.getByRole('heading', { name: 'Fila administrativa' }).count(), 0);
+    const voltar = p.getByRole('link', { name: 'Voltar aos detalhes' });
+    assert.equal(await voltar.getAttribute('href'), detalhe + '?vinculo=' + cadastro.vinculo);
+    await voltar.click();
+    await p.waitForURL('**' + detalhe + '?vinculo=' + cadastro.vinculo);
+    await p.getByRole('link', { name: 'Revisões clínicas', exact: true }).click();
+    await linha.getByRole('button', { name: 'Selecionar', exact: true }).click();
+    const registrar = p.getByRole('button', { name: 'Registrar solicitação', exact: true });
+    assert(await registrar.isDisabled());
+    await p.getByLabel('Justificativa (10 a 2.000 caracteres)', { exact: true }).fill('Justificativa de conferência no ensaio exclusivamente sintético.');
+    await Promise.all([resposta(p, 'POST', '/api/pacientes/' + cadastro.paciente + '/vinculos/' + cadastro.vinculo + '/revisoes', 200), registrar.click()]);
+    await p.getByText('Solicitação registrada.', { exact: false }).waitFor();
+    await p.getByRole('link', { name: 'Conferir duplicidades e consultar resoluções de frequência' }).click();
+    await p.getByRole('heading', { name: 'Auditoria das resoluções de frequência' }).waitFor();
+
+    await a.goto(base + tela);
+    await a.getByRole('link', { name: 'Consultar fila administrativa' }).waitFor();
+    await Promise.all([
+      resposta(a, 'GET', '/api/pacientes/' + cadastro.paciente + '/vinculos/' + cadastro.vinculo + '/revisoes/candidatos-origem', 200),
+      a.getByRole('button', { name: 'Consultar evidências' }).click(),
+    ]);
+    for (const largura of [1280, 390]) {
+      await a.setViewportSize({ width: largura, height: 850 });
+      await a.waitForFunction(aberto => document.querySelector('.menu-button')?.getAttribute('aria-expanded') === aberto, String(largura > 768));
+      await a.locator('.content-area').evaluate(el => el.scrollTo(0, 0));
+      const tabela = a.getByRole('table', { name: 'Registros disponíveis para revisão' });
+      assert(await tabela.evaluate(el => el.scrollWidth <= el.parentElement.clientWidth + 1));
+      await a.screenshot({ path: resolve(output, 'revisoes-clinicas-' + largura + '.png'), animations: 'disabled' });
+    }
+  });
+  await fase('profissional remarca e cancela a reserva própria', async () => {
+    const p = profissional.page;
+    await p.goto(base + '/agenda?data=2026-11-25');
+    const original = p.locator('.day-view .appointment-card').filter({ hasText: '09:00' }).filter({ hasText: nome });
+    await original.getByRole('button', { name: 'Remarcar atendimento de ' + nome }).click();
+    await p.getByText('Como profissional, você agenda e remarca apenas na sua própria agenda.').waitFor();
+    assert.equal(await p.locator('#prof').inputValue(), profissional.me.idPublico);
+    await p.locator('[data-dia="2026-11-26"]').click();
+    await p.locator('.turns button').filter({ hasText: /Manhã|Manha/i }).click();
+    await p.getByRole('button', { name: '09:30 disponível', exact: true }).click();
+    const [r] = await Promise.all([resposta(p, 'POST', '/api/agendamentos', 201),
+      p.getByRole('button', { name: 'Confirmar remarcação', exact: true }).click()]);
+    const sucessor = await r.json();
+    assert.equal(r.request().postDataJSON().agendamentoOriginalId, reservaPropria.id);
+    assert.equal(sucessor.usuarioId, profissional.me.idPublico);
+    await p.waitForURL('**/agenda?data=2026-11-26');
+    const atual = p.locator('.day-view .appointment-card').filter({ hasText: '09:30' }).filter({ hasText: nome });
+    await Promise.all([resposta(p, 'PATCH', '/api/agendamentos/' + sucessor.id + '/status', 200),
+      atual.getByRole('button', { name: 'Cancelar reserva', exact: true }).click()]);
+    await atual.getByText('Reserva: Cancelada', { exact: true }).waitFor();
+  });
   await fase('inativação com motivo válido, persistência e reativação', async () => {
     const p = admin.page;
     const detalhe = '/pacientes/detalhes/' + cadastro.paciente;
@@ -476,7 +552,7 @@ try {
     await sino.click();
     await painel.waitFor({ state: 'hidden' });
     await sino.click();
-    await p.getByRole('link', { name: 'Pacientes', exact: true }).click();
+    await p.getByRole('link', { name: 'Usuários', exact: true }).click();
     await p.waitForURL('**/pacientes');
     await painel.waitFor({ state: 'hidden' });
   });
@@ -553,7 +629,7 @@ try {
     const profissionalNotificado = await profissional.consulta('/api/notificacoes');
     assert(profissionalNotificado.itens.some(n => n.tipo === 'APROVADO' && !n.lida));
     await r.locator('.notification-button').press('Escape');
-    assert.equal(await r.locator('.notification-button').getAttribute('aria-expanded'), 'false');
+    await r.waitForFunction(() => document.querySelector('.notification-button')?.getAttribute('aria-expanded') === 'false');
 
     await a.goto(base + paciente);
     await a.getByRole('button', { name: 'Corrigir registro de óbito' }).click();

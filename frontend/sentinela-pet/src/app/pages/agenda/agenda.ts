@@ -1,5 +1,6 @@
+import { textoUsuarioAssistencial } from '../../shared/nomenclatura-assistencial';
 import { UiDialog } from '../../shared/ui-dialog';
-import { Subscription } from 'rxjs';
+import { Subject, Subscription, takeUntil } from 'rxjs';
 import { podeCriarAgendamento } from '../../auth/permissoes';
 import { interpretarErroHttp } from '../../services/erro-http';
 import { contratoExperimental } from '../../services/configuracao-contrato';
@@ -22,6 +23,7 @@ import {
     FormsModule
 } from '@angular/forms';
 import {
+    ActivatedRoute,
     Router,
     RouterLink
 } from '@angular/router';
@@ -67,11 +69,13 @@ type BlocoHoraAgenda = {
     styleUrls: ['./agenda.css', '../../shared/ui-dialog.css'],
 })
 export class Agenda implements OnInit, OnDestroy {
+  readonly textoUsuarioAssistencial = textoUsuarioAssistencial;
     private readonly horaInicialPadrao = 7;
     private readonly horaFinalPadrao = 18;
     private relogioId: ReturnType < typeof setInterval > | null = null;
     private ultimaConsulta = '';
     private consultaAgenda?: Subscription;
+    private readonly destroy$ = new Subject<void>();
 
     dataSelecionada: string = this.formatarDataISO(new Date());
     mesCalendario = this.inicioDoMes(this.criarDataLocal(this.dataSelecionada));
@@ -156,11 +160,21 @@ export class Agenda implements OnInit, OnDestroy {
         private router: Router,
         private readonly cdr: ChangeDetectorRef,
         private readonly injector?: Injector,
+        private readonly route?: ActivatedRoute,
     ) {}
 
     ngOnInit(): void {
         this.iniciarRelogio();
-        this.usuarioLogadoService.obterUsuarioLogado().subscribe({
+        this.route?.queryParamMap.pipe(takeUntil(this.destroy$)).subscribe(params => {
+            const data = params.get('data') ?? '';
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(data) || this.formatarDataISO(this.criarDataLocal(data)) !== data) return;
+            if (data === this.dataSelecionada) return;
+            this.dataSelecionada = data;
+            this.mesCalendario = this.inicioDoMes(this.criarDataLocal(data));
+            if (this.usuarioLogado) this.carregarAgenda();
+            this.cdr.markForCheck();
+        });
+        this.usuarioLogadoService.obterUsuarioLogado().pipe(takeUntil(this.destroy$)).subscribe({
             next: (usuario) => {
                 this.usuarioLogado = usuario;
                 this.podeFiltrarProfissional = usuario.tipoUsuario !== 'PROFISSIONAL';
@@ -182,6 +196,8 @@ export class Agenda implements OnInit, OnDestroy {
     ngOnDestroy(): void {
         if (this.relogioId) clearInterval(this.relogioId);
         this.consultaAgenda?.unsubscribe();
+        this.destroy$.next();
+        this.destroy$.complete();
     }
 
     @HostListener('document:click') fecharMenuAoClicarFora(): void {
@@ -193,7 +209,7 @@ export class Agenda implements OnInit, OnDestroy {
 
     carregarProfissionais(): void {
         this.carregandoProfissionais = true;
-        this.profissionalService.listarParaSelecao().subscribe({
+        this.profissionalService.listarParaSelecao().pipe(takeUntil(this.destroy$)).subscribe({
             next: (profissionais) => {
                 this.profissionais = profissionais;
                 this.carregandoProfissionais = false;
@@ -222,6 +238,7 @@ export class Agenda implements OnInit, OnDestroy {
         this.carregando = true;
         this.erroGeral = null;
         this.menuAbertoId = null;
+        this.cdr.markForCheck();
         this.consultaAgenda = this.agendamentoService.buscarAgendaPorPeriodo(inicio, fim, profissionalId).subscribe({
             next: (agendamentos) => {
                 this.agendamentos = this.ordenar(agendamentos);
@@ -490,7 +507,8 @@ export class Agenda implements OnInit, OnDestroy {
             ? (a.situacaoReserva === 'AGENDADA' || a.situacaoReserva === 'REMARCADA')
                 && (a.frequenciaAssistencial === 'NAO_REGISTRADA' || a.frequenciaAssistencial === 'FALTOU')
             : ['AGENDADO', 'REMARCADO', 'FALTOU'].includes(a.situacaoAtendimento);
-        return this.podeCriarAgendamento && elegivel && !a.migracaoPendente && a.tipoAcompanhamento !== 'GRUPO_TERAPEUTICO';
+        return this.podeCriarAgendamento && elegivel && !a.migracaoPendente && a.tipoAcompanhamento !== 'GRUPO_TERAPEUTICO'
+            && (this.usuarioLogado?.tipoUsuario !== 'PROFISSIONAL' || this.usuarioLogado.idPublico === a.usuarioId);
     }
     possuiAcoes(a: AgendamentoDTO): boolean {
         return this.podeCancelar(a) || this.podeRegistrarFrequencia(a) || this.podeCorrigirFrequencia(a) || this.podeRemarcar(a) || this.podeRegularizar(a);
@@ -587,7 +605,7 @@ export class Agenda implements OnInit, OnDestroy {
         this.atualizandoId = a.id;
         this.erroGeral = null;
         this.menuAbertoId = null;
-        this.agendamentoService.atualizarStatus(a.id, novoStatus, a.version).subscribe({
+        this.agendamentoService.atualizarStatus(a.id, novoStatus, a.version).pipe(takeUntil(this.destroy$)).subscribe({
             next: (atualizado) => {
                 const i = this.agendamentos.findIndex((x) => x.id === atualizado.id);
                 if (i !== -1) this.agendamentos[i] = atualizado;

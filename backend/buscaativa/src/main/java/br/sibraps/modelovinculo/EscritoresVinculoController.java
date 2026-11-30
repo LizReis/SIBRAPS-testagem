@@ -66,7 +66,6 @@ public final class EscritoresVinculoController {
 
     private static final String CLINICO = "hasAnyRole('ADMINISTRADOR','PROFISSIONAL')";
     private static final String OPERACIONAL = "hasAnyRole('ADMINISTRADOR','PROFISSIONAL','RECEPCAO')";
-    private static final String CADASTRAL = "hasAnyRole('ADMINISTRADOR','RECEPCAO')";
     private static final String ADMIN = "hasRole('ADMINISTRADOR')";
 
     @RestController
@@ -180,7 +179,7 @@ public final class EscritoresVinculoController {
         private final DtosAssistenciaisLocaisEnsaioService dtos;
 
         @PostMapping
-        @PreAuthorize(CADASTRAL)
+        @PreAuthorize(OPERACIONAL)
         public ResponseEntity<AgendamentoDTO> criar(@RequestBody @Valid AgendamentoDTO dados) {
             Long id = dados.agendamentoOriginalId() == null ? reservas.criar(dados).atendimento()
                     : frequencias.remarcarPorCadastro(dados).atendimento();

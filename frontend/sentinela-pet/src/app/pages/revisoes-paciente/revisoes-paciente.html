@@ -1,48 +1,95 @@
-<main class="sibraps-page relatorios-page" aria-labelledby="revisoes-title">
-  <header class="page-header">
-    <h1 id="revisoes-title">Revisões clínicas</h1>
-    <p>Solicite a conferência de um registro do acompanhamento local. Solicitar não modifica frequência, origem ou indicadores.</p>
-    <p><a [routerLink]="['/pacientes/detalhes', paciente]" [queryParams]="{vinculo: vinculo}">Voltar ao paciente</a></p>
-    <p *ngIf="admin"><a routerLink="/pendencias-clinicas">Consultar fila administrativa</a></p>
+<main class="sibraps-page admin-page" aria-labelledby="revisoes-title">
+  <header class="admin-heading revision-heading">
+    <div>
+      <h1 id="revisoes-title">Revisões clínicas</h1>
+      <p>Solicite a conferência de registros do acompanhamento local.</p>
+    </div>
+    <a *ngIf="paciente" class="ui-button" [routerLink]="['/pacientes/detalhes', paciente]"
+       [queryParams]="{ vinculo }"><i class="bi bi-arrow-left" aria-hidden="true"></i> Voltar aos detalhes</a>
   </header>
-  <button *ngIf="autorizado" type="button" class="export-button" [disabled]="salvando || carregando" (click)="carregar()">Atualizar consulta</button>
-  <p *ngIf="carregando" role="status">Consultando registros do vínculo…</p>
-  <p *ngIf="aviso" role="status">{{ aviso }}</p>
-  <p *ngIf="erro" class="export-error" role="alert">{{ erro }}</p>
+
+  <p *ngIf="carregando" class="admin-card admin-state" role="status">Consultando registros do vínculo…</p>
+  <p *ngIf="aviso" class="admin-feedback" role="status">{{ aviso }}</p>
+  <p *ngIf="erro" class="admin-feedback error" role="alert">{{ erro }}</p>
+  <div *ngIf="autorizado && !prontuario && erro" class="admin-actions">
+    <button type="button" class="ui-button" (click)="carregar()">Atualizar consulta</button>
+  </div>
+
   <ng-container *ngIf="prontuario as p">
-    <p><a [routerLink]="['/pacientes/detalhes', paciente, 'revisoes', vinculo, 'resolucoes']">Conferir duplicidades e consultar resoluções de frequência</a></p>
-    <section class="card table-card">
-      <header class="card-header"><h2>{{ p.paciente.nome }} — {{ p.paciente.nomeUnidade || 'Nome da unidade indisponível' }}</h2>
-        <p>Registros disponíveis para conferência. O servidor verifica a elegibilidade de cada solicitação.</p></header>
-      <div class="table-wrapper"><table>
-        <thead><tr><th>Tipo</th><th>Registro</th><th>Data e horário</th><th>Ação</th></tr></thead>
-        <tbody>
-          <tr *ngFor="let r of registros"><td>{{ r.tipo.replaceAll('_', ' ') }}</td><td>{{ r.descricao }} · {{ r.registro }}</td>
-            <td>{{ r.data || 'Não informado' }}</td><td><button type="button" class="export-button" [disabled]="exigeConsulta || salvando || carregandoOrigem" (click)="selecionar(r)">Selecionar</button></td></tr>
-          <tr *ngIf="!registros.length"><td colspan="4">Nenhum registro disponível nesta consulta.</td></tr>
-        </tbody>
-      </table></div>
-    </section>
-    <section *ngIf="admin" class="card filter-card">
-      <h2>Origem histórica</h2>
-      <p>Somente históricos com fonte local comprovada pela API podem ser apresentados aqui. A consulta não corrige o histórico.</p>
-      <button type="button" class="export-button" [disabled]="exigeConsulta || salvando || carregandoOrigem" (click)="consultarOrigem()">Consultar evidências</button>
-      <p *ngIf="carregandoOrigem" role="status">Consultando evidências…</p>
-      <p *ngIf="origemConsultada && !candidatos.length">Nenhum candidato de origem foi encontrado.</p>
-      <div *ngFor="let r of candidatos" class="card filter-card">
-        <p>Histórico {{ r.registro }} · {{ r.data }}</p>
-        <p>Fonte: {{ r.origem?.fonte }} {{ r.origem?.registroFonte }} · Frequência: {{ r.origem?.frequencia }}</p>
-        <button type="button" class="export-button" [disabled]="exigeConsulta || salvando || carregandoOrigem" (click)="selecionar(r)">Selecionar histórico</button>
+    <section class="admin-card" aria-labelledby="revisoes-registros">
+      <header class="admin-card-header">
+        <div>
+          <h2 id="revisoes-registros">Registros disponíveis para revisão</h2>
+          <p>{{ p.paciente.nome }} · {{ p.paciente.nomeUnidade || 'Nome da unidade indisponível' }}</p>
+        </div>
+        <button type="button" class="ui-button" [disabled]="salvando || carregando" (click)="carregar()">Atualizar consulta</button>
+      </header>
+      <div *ngIf="registros.length; else semRegistros" class="revision-table">
+        <table aria-labelledby="revisoes-registros">
+          <thead><tr><th scope="col">Tipo</th><th scope="col">Registro</th><th scope="col">Data e horário</th><th scope="col">Ação</th></tr></thead>
+          <tbody>
+            <tr *ngFor="let r of registros">
+              <td data-label="Tipo">{{ rotulo(r.tipo) }}</td>
+              <td data-label="Registro">{{ r.descricao }}<small class="revision-meta">Referência {{ r.registro }}</small></td>
+              <td data-label="Data e horário">{{ (r.data | date:(r.data.includes('T') ? 'dd/MM/yyyy HH:mm' : 'dd/MM/yyyy')) || 'Não informado' }}</td>
+              <td><button type="button" class="ui-button" [disabled]="exigeConsulta || salvando || carregandoOrigem"
+                          [attr.aria-pressed]="selecionado === r" (click)="selecionar(r)">Selecionar</button></td>
+            </tr>
+          </tbody>
+        </table>
       </div>
+      <ng-template #semRegistros><p class="admin-state">Nenhum registro disponível nesta consulta.</p></ng-template>
     </section>
-    <section *ngIf="selecionado as r" class="card filter-card">
-      <h2>Registrar solicitação de revisão</h2>
-      <p>{{ r.tipo.replaceAll('_', ' ') }} · {{ r.registro }} — {{ r.descricao }}</p>
-      <label class="field"><span>Justificativa (10 a 2.000 caracteres)</span>
-        <textarea rows="4" maxlength="2000" [(ngModel)]="justificativa" [disabled]="salvando"></textarea>
-      </label>
-      <p *ngIf="exigeConsulta" role="status">Confira o estado antes de tentar novamente. Atualizar a consulta limpa o rascunho.</p>
-      <button type="button" class="export-button" [disabled]="!podeSolicitar" (click)="solicitar()">Registrar solicitação</button>
+
+    <section class="admin-card" [class.revision-selected]="selecionado" aria-labelledby="revisoes-solicitar">
+      <header class="admin-card-header">
+        <div><h2 id="revisoes-solicitar">Solicitação de revisão clínica</h2>
+          <p>Justifique a conferência. O registro da solicitação preserva a frequência, a origem e os indicadores.</p></div>
+      </header>
+      <form *ngIf="selecionado as r; else semSelecao" class="revision-body" (ngSubmit)="solicitar()">
+        <p><strong>{{ r.descricao }}</strong><small class="revision-meta">{{ rotulo(r.tipo) }} · referência {{ r.registro }}</small></p>
+        <label class="admin-field">
+          <span>Justificativa (10 a 2.000 caracteres)</span>
+          <textarea name="justificativa" rows="4" minlength="10" maxlength="2000" required
+                    [(ngModel)]="justificativa" [disabled]="salvando"></textarea>
+        </label>
+        <p *ngIf="exigeConsulta" role="status">Atualizar a consulta limpa o rascunho. Confira o estado antes de tentar novamente.</p>
+        <div class="admin-actions">
+          <button type="submit" class="ui-button primary" [disabled]="!podeSolicitar">{{ salvando ? 'Registrando…' : 'Registrar solicitação' }}</button>
+        </div>
+      </form>
+      <ng-template #semSelecao><p class="admin-state">Selecione um registro para preencher a justificativa.</p></ng-template>
+    </section>
+
+    <div class="revision-layout">
+      <section class="admin-card revision-body">
+        <h2>Duplicidades e resoluções de frequência</h2>
+        <p>Confira possíveis duplicidades e consulte as resoluções registradas no vínculo.</p>
+        <div class="admin-actions"><a class="ui-button" [routerLink]="['/pacientes/detalhes', paciente, 'revisoes', vinculo, 'resolucoes']">Conferir duplicidades e consultar resoluções de frequência</a></div>
+      </section>
+      <section *ngIf="admin" class="admin-card revision-body">
+        <h2>Fila administrativa</h2>
+        <p>Acompanhe as solicitações de revisão e as decisões da unidade.</p>
+        <div class="admin-actions"><a class="ui-button" routerLink="/pendencias-clinicas">Consultar fila administrativa</a></div>
+      </section>
+    </div>
+
+    <section *ngIf="admin" class="admin-card" aria-labelledby="revisoes-origem">
+      <header class="admin-card-header">
+        <div><h2 id="revisoes-origem">Origem histórica</h2><p>Consulte históricos cuja fonte local pôde ser comprovada.</p></div>
+        <button type="button" class="ui-button" [disabled]="exigeConsulta || salvando || carregandoOrigem"
+                (click)="consultarOrigem()">Consultar evidências</button>
+      </header>
+      <p *ngIf="carregandoOrigem" class="admin-state" role="status">Consultando evidências…</p>
+      <p *ngIf="origemConsultada && !candidatos.length" class="admin-state">Nenhum candidato de origem foi encontrado.</p>
+      <div *ngIf="candidatos.length" class="revision-body">
+        <article *ngFor="let r of candidatos" class="revision-record revision-body">
+          <h3>{{ rotulo(r.origem?.fonte) }} · {{ r.data | date:'dd/MM/yyyy HH:mm' }}</h3>
+          <p>{{ rotulo(r.origem?.frequencia) }}<small class="revision-meta">Histórico {{ r.registro }} · fonte {{ r.origem?.registroFonte }}</small></p>
+          <div class="admin-actions"><button type="button" class="ui-button" [attr.aria-pressed]="selecionado === r"
+                [disabled]="exigeConsulta || salvando || carregandoOrigem" (click)="selecionar(r)">Selecionar histórico</button></div>
+        </article>
+      </div>
     </section>
   </ng-container>
 </main>

@@ -31,7 +31,7 @@
     </section>
 
     <section class="card table-card" aria-labelledby="busca-title">
-      <header class="card-header"><div><h2 id="busca-title">Pacientes em busca ativa</h2><p>{{ contratoExperimental ? "Alertas comprovados da unidade." : "Somente pacientes com classificação vermelha." }}</p></div><span class="count-badge">{{ buscandoRelatorio || erroConsulta ? "Não disponível" : pacientesFiltrados.length + " paciente(s)" }}</span></header>
+      <header class="card-header"><div><h2 id="busca-title">Usuários em busca ativa</h2><p>{{ contratoExperimental ? "Alertas comprovados da unidade." : "Somente usuários com classificação vermelha." }}</p></div><span class="count-badge">{{ buscandoRelatorio || erroConsulta ? "Não disponível" : pacientesFiltrados.length + (pacientesFiltrados.length === 1 ? " usuário" : " usuários") }}</span></header>
       <p *ngIf="periodoConfirmado" class="periodo-consultado"><strong>Período consultado:</strong> {{ periodoConfirmado }}</p>
       <p *ngIf="quantidadeEmConferencia" role="status">{{ quantidadeEmConferencia }} registro(s) requerem conferência e não integram a lista exportada.</p>
       <div class="table-wrapper">
@@ -39,7 +39,7 @@
           <thead><tr><th>Nome completo</th><th>CNS/CPF</th><th>Última presença</th><th>Faltas consecutivas</th><th>Tipo de acompanhamento</th><th>Contato telefônico</th></tr></thead>
           <tbody>
             <tr *ngFor="let paciente of pacientesFiltrados"><td class="primary-cell">{{ paciente.nome }}</td><td>{{ paciente.documento }}</td><td>{{ paciente.dataUltimoAtendimento }}</td><td><span class="absence-badge">{{ paciente.faltasConsecutivas ?? "Não confirmado" }}</span></td><td>{{ paciente.tipoAcompanhamento }}</td><td>{{ paciente.telefone }}</td></tr>
-            <tr *ngIf="!buscandoRelatorio && !erroConsulta && pacientesFiltrados.length === 0"><td colspan="6" class="empty-state">Nenhum paciente com critérios comprovados nestes filtros.</td></tr>
+            <tr *ngIf="!buscandoRelatorio && !erroConsulta && pacientesFiltrados.length === 0"><td colspan="6" class="empty-state">Nenhum usuário com critérios comprovados nestes filtros.</td></tr>
           </tbody>
         </table>
       </div>

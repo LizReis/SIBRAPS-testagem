@@ -36,7 +36,7 @@ describe('DetalhePaciente', () => {
       providers: [
         provideRouter([]),
         { provide: RegistroObitoService, useValue: { detalhe: () => of({ atual: null, solicitacoes: [], auditoriaLocal: [] }) } },
-        { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => 'id-publico-correto' } } } },
+        { provide: ActivatedRoute, useValue: { paramMap: of({ get: () => 'id-publico-correto' }), queryParamMap: of({ get: () => null }) } },
         { provide: PacienteService, useValue: { buscarDetalhe, registrarBuscaAtiva, inativarPaciente, encerrar } },
         { provide: UsuarioLogadoService, useValue: { obterUsuarioLogado: () => of({ tipoUsuario: 'RECEPCAO' }) } },
       ],
@@ -107,6 +107,6 @@ describe('DetalhePaciente', () => {
     expect(buscarDetalhe).toHaveBeenCalledWith('id-publico-correto');
     expect(navigate).toHaveBeenCalledWith([
       '/pacientes/detalhes', 'id-publico-correto', 'historico',
-    ]);
+    ], { queryParams: { vinculo: undefined } });
   });
 });

@@ -1,3 +1,4 @@
+import { textoUsuarioAssistencial } from '../../shared/nomenclatura-assistencial';
 import { CommonModule, DatePipe } from '@angular/common';
 import { ChangeDetectorRef, Component, DestroyRef, OnInit, inject } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -21,6 +22,7 @@ import {
   styleUrl: './historico-paciente.css',
 })
 export class HistoricoPaciente implements OnInit {
+  readonly textoUsuarioAssistencial = textoUsuarioAssistencial;
   private readonly cdr = inject(ChangeDetectorRef);
   private readonly destroy = inject(DestroyRef);
   private consulta?: Subscription;
@@ -38,20 +40,20 @@ export class HistoricoPaciente implements OnInit {
   ) {}
 
   ngOnInit(): void {
-    this.idPublico = this.route.snapshot.paramMap.get('id');
-    if (!this.idPublico) {
-      this.erro = 'Paciente não informado.';
-      return;
-    }
-    this.carregarHistorico();
+    this.route.paramMap.pipe(takeUntilDestroyed(this.destroy)).subscribe(params => {
+      this.idPublico = params.get('id');
+      this.carregarHistorico();
+    });
   }
 
   carregarHistorico(): void {
-    if (!this.idPublico) return;
     this.consulta?.unsubscribe();
     this.historico = null;
-    this.carregando = true;
-    this.erro = null;
+    this.carregando = !!this.idPublico;
+    this.erro = this.idPublico ? null : 'Usuário não informado.';
+    this.cdr.markForCheck();
+    if (!this.idPublico) return;
+
     this.consulta = this.pacienteService.buscarHistorico(this.idPublico)
       .pipe(takeUntilDestroyed(this.destroy), finalize(() => {
         this.carregando = false;
@@ -61,7 +63,7 @@ export class HistoricoPaciente implements OnInit {
           this.historico = { ...historico, eventos: historico.eventos ?? [] };
         },
         error: e => {
-          this.erro = interpretarErroHttp(e, { padrao: 'Não foi possível carregar o histórico do paciente.' }).mensagem;
+          this.erro = interpretarErroHttp(e, { padrao: 'Não foi possível carregar o histórico do usuário.' }).mensagem;
         },
       });
   }
@@ -73,7 +75,7 @@ export class HistoricoPaciente implements OnInit {
   }
 
   voltarParaDetalhes(): void {
-    if (this.idPublico) this.router.navigate(['/pacientes/detalhes', this.idPublico]);
+    if (this.idPublico) this.router.navigate(['/pacientes/detalhes', this.idPublico], { queryParamsHandling: 'preserve' });
   }
 
   formatarEnum(valor?: string | null): string {
@@ -86,7 +88,7 @@ export class HistoricoPaciente implements OnInit {
   }
 
   descricaoEvento(evento: HistoricoPacienteEvento): string | undefined {
-    const descricao = evento.descricao;
+    const descricao = evento.descricao ? textoUsuarioAssistencial(evento.descricao) : undefined;
     if (evento.tipo !== 'SITUACAO_ATUALIZADA' || !descricao) return descricao;
     const encerramento = /^Encerramento local: ([A-Z_]+) -> ([A-Z_]+)\. Motivo: ([A-Z_]+)\.(.*?)$/s.exec(descricao);
     if (!encerramento) return descricao;

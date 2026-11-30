@@ -78,7 +78,7 @@ export interface PacienteLista extends Pick<PacientePayload, 'idPublico'|'nome'|
 export interface PacientePesquisa { resumo: { pacientesAtivos:number; emAtencao:number; buscaAtiva:number; semPresencaRecente:number; estadoNaoConfirmado?:number; semPresencaIndeterminada?:number }; pacientes:PacienteLista[]; paginaAtual:number; tamanhoPagina:number; totalRegistros:number; totalPaginas:number; }
 export interface ProximoAgendamento { id:number; data:string; hora:string; situacao:string }
 export interface PacienteDetalhe { paciente:PacientePayload; referenciaInconclusiva?: boolean; classificacaoRisco:string|null; proximoAgendamento?:ProximoAgendamento; atencaoNecessaria:string }
-export type AgendamentoPaciente = Pick<AgendamentoDTO, 'id' | 'dataAgendamento' | 'horaAtendimento' | 'nomeProfissional'
+export type AgendamentoPaciente = Pick<AgendamentoDTO, 'id' | 'usuarioId' | 'dataAgendamento' | 'horaAtendimento' | 'nomeProfissional'
   | 'tipoAcompanhamento' | 'situacaoAtendimento' | 'situacaoReserva' | 'frequenciaAssistencial' | 'migracaoPendente' | 'motivoCancelamento' | 'frequenciaEmRevisaoObito'>;
 
 export interface FieldMessage {

@@ -120,31 +120,40 @@ public class DtosAssistenciaisLocaisEnsaioService {
                 .map(this::atendimento).toList();
     }
 
-    public List<LocalDate> datasRemarcacao(Long id) {
+    public AgendamentoDTO atendimentoDaAgenda(Long id) {
         var contexto = atores.autorizarOperacional();
-        if (contexto.perfil() == TipoUsuario.PROFISSIONAL)
-            throw new org.springframework.security.access.AccessDeniedException("Perfil sem permissão para remarcar.");
         var a = atendimento(id);
+        if (contexto.perfil() == TipoUsuario.PROFISSIONAL && !contexto.ator().equals(a.usuarioId()))
+            throw new ResourceNotFoundException("Atendimento não encontrado.");
+        return a;
+    }
+
+    public List<LocalDate> datasRemarcacao(Long id) {
+        var a = atendimentoDaAgenda(id);
         obitos.exigirSemObito(autorizacao.exigirVinculoLocal(a.pacienteId()).getPaciente());
         if (a.tipoAcompanhamento() == null || a.tipoAcompanhamento() == TipoAcompanhamento.GRUPO_TERAPEUTICO)
             throw new ConflictException("Modalidade individual não confirmada.");
-        var profissional = exigirProfissional(a.usuarioId(), contexto.unidade());
+        var profissional = exigirProfissionalDaOferta(a.usuarioId());
         return oferta.buscarProximasVagasDisponiveis(profissional, a.turnoAgendamento(), LocalDate.now(clock), 3);
     }
 
     public HorariosDisponiveisDTO horarios(UUID profissional, LocalDate data, TurnoEnum turno) {
-        return oferta.horarios(exigirProfissional(profissional, atores.autorizarOperacional().unidade()), data, turno);
+        return oferta.horarios(exigirProfissionalDaOferta(profissional), data, turno);
     }
 
     public java.util.Map<TurnoEnum, Integer> vagas(UUID profissional, LocalDate data) {
-        return oferta.vagas(exigirProfissional(profissional, atores.autorizarOperacional().unidade()), data);
+        return oferta.vagas(exigirProfissionalDaOferta(profissional), data);
     }
 
     public AgendamentoServiceImpl.DisponibilidadePeriodo disponibilidade(UUID profissional, LocalDate inicio, LocalDate fim) {
+        return oferta.disponibilidade(exigirProfissionalDaOferta(profissional), inicio, fim);
+    }
+
+    private Usuario exigirProfissionalDaOferta(UUID profissional) {
         var contexto = atores.autorizarOperacional();
         if (contexto.perfil() == TipoUsuario.PROFISSIONAL && !contexto.ator().equals(profissional))
             throw new org.springframework.security.access.AccessDeniedException("Consulte a disponibilidade da própria agenda.");
-        return oferta.disponibilidade(exigirProfissional(profissional, contexto.unidade()), inicio, fim);
+        return exigirProfissional(profissional, contexto.unidade());
     }
 
     private Usuario exigirProfissional(UUID id, String unidade) {

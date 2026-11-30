@@ -34,19 +34,19 @@
   <div class="dashboard-grid">
     <article class="panel-card priority-card">
       <div class="card-title-row">
-        <h2>Pacientes prioritários</h2>
+        <h2>Usuários prioritários</h2>
       </div>
   
       @if (carregando) {
-        <div class="table-state">Carregando pacientes prioritários...</div>
+        <div class="table-state">Carregando usuários prioritários...</div>
       } @else if (!erro && resumo?.pacientesPrioritarios?.length === 0) {
-        <div class="table-state">Nenhum paciente prioritário encontrado. @if (contratoExperimental) { Registros inconclusivos podem exigir conferência. }</div>
+        <div class="table-state">Nenhum usuário prioritário encontrado. @if (contratoExperimental) { Registros inconclusivos podem exigir conferência. }</div>
       } @else if (!erro) {
         <div class="table-wrapper">
           <table>
             <thead>
               <tr>
-                <th>Paciente</th>
+                <th>Usuário</th>
                 <th>Classificação</th>
                 <th>Faltas</th>
                 <th>Última Presença</th>
@@ -61,7 +61,7 @@
                   <td>{{ paciente.quantidadeFaltas ?? 'Não confirmado' }}</td>
                   <td>{{ contratoExperimental ? 'Consultar vínculo' : (paciente.dataUltimaPresenca ? (paciente.dataUltimaPresenca | date: 'dd/MM/yyyy') : 'Sem presença registrada') }}</td>
                   <td>
-                    <a class="view-button" [routerLink]="['/pacientes/detalhes', paciente.idPublico]" [queryParams]="paciente.vinculo ? { vinculo: paciente.vinculo } : null" [attr.aria-label]="'Visualizar paciente ' + paciente.nome">
+                    <a class="view-button" [routerLink]="['/pacientes/detalhes', paciente.idPublico]" [queryParams]="paciente.vinculo ? { vinculo: paciente.vinculo } : null" [attr.aria-label]="'Visualizar usuário ' + paciente.nome">
                       <span class="bi bi-eye" aria-hidden="true"></span>
                     </a>
                   </td>
@@ -70,7 +70,7 @@
             </tbody>
           </table>
         </div>
-        <a class="see-all" routerLink="/pacientes">Ver todos os pacientes <span class="bi bi-chevron-right" aria-hidden="true"></span></a>
+        <a class="see-all" routerLink="/pacientes">Ver todos os usuários <span class="bi bi-chevron-right" aria-hidden="true"></span></a>
       }
     </article>
 

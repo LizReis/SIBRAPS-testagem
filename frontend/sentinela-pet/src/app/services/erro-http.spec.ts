@@ -15,6 +15,18 @@ describe('Contrato de erros HTTP', () => {
     expect(resultado.campos).toEqual([]);
   });
 
+  it('padroniza termos no texto exibido preservando campos e códigos', () => {
+    const resultado = interpretarErroHttp({
+      status: 422, error: {
+        code: 'VALIDATION_FAILED', codigo: 'PACIENTE_INATIVO', message: 'Paciente inativo.',
+        errors: [{ fieldName: 'pacienteId', message: 'Selecione um paciente.' }],
+      },
+    });
+    expect(resultado.mensagem).toBe('Usuário inativo.');
+    expect(resultado.codigo).toBe('PACIENTE_INATIVO');
+    expect(resultado.campos).toEqual([{ fieldName: 'pacienteId', message: 'Selecione um usuário.' }]);
+  });
+
   it('preserva o código específico e as referências de reconciliação separadamente do código geral', () => {
     const corpo = {
       code: 'BUSINESS_CONFLICT', codigo: 'CONFLITO_ASSISTENCIAL_PENDENTE_RECONCILIACAO',
