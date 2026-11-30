@@ -14,9 +14,11 @@ describe('NovoAgendamento', () => {
   const criarAgendamento = vi.fn();
   const buscarOriginal = vi.fn();
   const buscarPaciente = vi.fn();
+  const disponibilidade = vi.fn();
 
 
   beforeEach(async () => {
+    disponibilidade.mockReset().mockReturnValue(of({ hoje: '2030-05-20', dias: [] }));
     await TestBed.configureTestingModule({
       imports: [NovoAgendamento],
       providers: [
@@ -25,6 +27,7 @@ describe('NovoAgendamento', () => {
         { provide: PacienteService, useValue: { buscarPorId: buscarPaciente } },
         { provide: AgendamentoService, useValue: {
           criarAgendamento, buscarPorId: buscarOriginal, sugerirDatasRemarcacao: () => of([]),
+          consultarDisponibilidade: disponibilidade,
           consultarVagas: () => of({ MANHA: 2, TARDE: 1 }),
         } },
         { provide: ProfissionalService, useValue: { listarParaSelecao: () => of([
@@ -49,6 +52,32 @@ describe('NovoAgendamento', () => {
     const options = Array.from(fixture.nativeElement.querySelectorAll('select option')) as HTMLOptionElement[];
     expect(options.find(o => o.value === 'admin')?.textContent).toContain('Admin assistencial');
     expect(options.find(o => o.value === 'prof')?.textContent).toContain('Profissional assistencial');
+  });
+
+  it('consulta o mês por intervalo e limpa horário e data ao trocar de profissional', () => {
+    component.mesDisponibilidade = '2030-05';
+    component.profissionalSelecionadoId = 'prof';
+    component.carregarDisponibilidade();
+    expect(disponibilidade).toHaveBeenLastCalledWith('prof', '2030-05-01', '2030-05-31');
+    component.mudarMes(1);
+    expect(disponibilidade).toHaveBeenLastCalledWith('prof', '2030-06-01', '2030-06-30');
+    component.dataSelecionada = '2030-06-02';
+    component.horaAtendimento = '09:00';
+    component.profissionalSelecionadoId = 'admin';
+    component.trocarProfissional();
+    expect(component.dataSelecionada).toBe('');
+    expect(component.horaAtendimento).toBe('');
+    expect(disponibilidade).toHaveBeenLastCalledWith('admin', '2030-05-01', '2030-05-31');
+  });
+
+  it('distingue falha de consulta de indisponibilidade confirmada', () => {
+    disponibilidade.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 503 })));
+    component.profissionalSelecionadoId = 'prof';
+    component.carregarDisponibilidade();
+    expect(component.erroMes).toBeTruthy();
+    expect(component.diasDisponiveis).toEqual([]);
+    component.selecionarDia({ data: '2030-05-20', vagas: 0, situacao: 'SEM_CONFIGURACAO' });
+    expect(component.dataSelecionada).toBe('');
   });
 
   it('mostra o erro junto ao horário e mantém a seleção para correção', async () => {

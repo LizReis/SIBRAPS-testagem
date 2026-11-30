@@ -1,7 +1,7 @@
 import { DatePipe } from '@angular/common';
-import { Component, DestroyRef, EventEmitter, Input, OnInit, Output, inject, signal } from '@angular/core';
+import { Component, DestroyRef, EventEmitter, Input, OnInit, Output, HostListener, ElementRef, inject, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { RouterLink } from '@angular/router';
+import { NavigationStart, Router, RouterLink } from '@angular/router';
 import { EMPTY, Subject, catchError, merge, switchMap, take, timer } from 'rxjs';
 import { Notificacao, NotificacaoService, mensagensNotificacao } from '../../services/notificacao-service';
 import { UsuarioLogadoDTO, UsuarioLogadoService } from '../../services/usuario-logado-service';
@@ -16,6 +16,9 @@ export class Header implements OnInit {
   @Output() menuToggle = new EventEmitter<void>();
   private usuarioLogadoService = inject(UsuarioLogadoService);
 
+  private readonly router = inject(Router);
+  private readonly area = viewChild<ElementRef<HTMLElement>>('areaNotificacoes');
+  private readonly sino = viewChild<ElementRef<HTMLButtonElement>>('sino');
   private readonly notificacoes = inject(NotificacaoService);
   private readonly destroy = inject(DestroyRef);
   private readonly atualizar = new Subject<void>();
@@ -32,6 +35,9 @@ export class Header implements OnInit {
   private colors = ['#e8eef8', '#dbeafe', '#e0f2fe', '#eef2ff'];
 
   ngOnInit(): void {
+    this.router.events.pipe(takeUntilDestroyed(this.destroy)).subscribe(evento => {
+      if (evento instanceof NavigationStart) this.fecharNotificacoes();
+    });
     this.usuarioLogadoService.obterUsuarioLogado().pipe(take(1)).subscribe({
       next: (usuario: UsuarioLogadoDTO) => {
         this.userName = usuario.nome;
@@ -61,11 +67,25 @@ export class Header implements OnInit {
 
   fecharNotificacoes(): void { this.caixaAberta.set(false); }
 
+  @HostListener('document:click', ['$event'])
+  fecharAoClicarFora(evento: MouseEvent): void {
+    if (this.caixaAberta() && evento.target instanceof Node
+        && !this.area()?.nativeElement.contains(evento.target)) this.fecharNotificacoes();
+  }
+
+  @HostListener('document:keydown.escape', ['$event'])
+  fecharComEscape(evento: Event): void {
+    if (evento.defaultPrevented || !this.caixaAberta()) return;
+    const focoNoCard = this.area()?.nativeElement.contains(document.activeElement);
+    this.fecharNotificacoes();
+    if (focoNoCard) this.sino()?.nativeElement.focus();
+  }
+
   ler(item: Notificacao, foco?: HTMLElement): void {
     if (item.lida) return;
     this.notificacoes.ler(item.id).pipe(takeUntilDestroyed(this.destroy)).subscribe({
       next: () => {
-        foco?.focus();
+        if (this.caixaAberta()) foco?.focus();
         this.atualizar.next();
       },
       error: () => this.erroNotificacoes.set(true),

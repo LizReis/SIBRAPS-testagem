@@ -104,5 +104,7 @@
 .notification-actions { display: flex; flex-wrap: wrap; align-items: center; column-gap: .8rem; }
 .notification-actions :is(a, button) { padding: .45rem 0; color: #00428f; font: inherit; text-decoration: underline; border: 0; background: none; cursor: pointer; }
 @media (max-width: 768px) {
-  .notification-panel { position: fixed; inset: 4.75rem 1rem auto auto; }
+  .header { position: relative; }
+  .notification-area { position: static; }
+  .notification-panel { inset: calc(50% + 21px + .65rem) 1rem auto auto; }
 }

@@ -1,3 +1,4 @@
+import { UiDialog } from '../../shared/ui-dialog';
 import { Subscription } from 'rxjs';
 import { podeCriarAgendamento } from '../../auth/permissoes';
 import { interpretarErroHttp } from '../../services/erro-http';
@@ -9,7 +10,9 @@ import {
     HttpErrorResponse
 } from '@angular/common/http';
 import {
+    afterNextRender,
     ChangeDetectorRef,
+    Injector,
     Component,
     HostListener,
     OnDestroy,
@@ -59,9 +62,9 @@ type BlocoHoraAgenda = {
 @Component({
     selector: 'app-agenda',
     standalone: true,
-    imports: [CommonModule, FormsModule, RouterLink],
+    imports: [CommonModule, FormsModule, RouterLink, UiDialog],
     templateUrl: './agenda.html',
-    styleUrl: './agenda.css',
+    styleUrls: ['./agenda.css', '../../shared/ui-dialog.css'],
 })
 export class Agenda implements OnInit, OnDestroy {
     private readonly horaInicialPadrao = 7;
@@ -152,6 +155,7 @@ export class Agenda implements OnInit, OnDestroy {
         private agendamentoService: AgendamentoService,
         private router: Router,
         private readonly cdr: ChangeDetectorRef,
+        private readonly injector?: Injector,
     ) {}
 
     ngOnInit(): void {
@@ -202,7 +206,7 @@ export class Agenda implements OnInit, OnDestroy {
         });
     }
 
-    carregarAgenda(forcar = false): void {
+    carregarAgenda(forcar = false, foco?: number): void {
         const {
             inicio,
             fim
@@ -224,15 +228,26 @@ export class Agenda implements OnInit, OnDestroy {
                 this.agendaRecarregada = true;
                 this.carregando = false;
                 this.cdr.markForCheck();
+                this.restaurarFocoAposConsulta(foco);
             },
             error: (erro) => {
                 this.agendamentos = [];
                 this.ultimaConsulta = '';
                 this.erroGeral = interpretarErroHttp(erro, { padrao: this.mensagemErroAgenda() }).mensagem;
                 this.cdr.markForCheck();
+                this.restaurarFocoAposConsulta(foco);
                 this.carregando = false;
             },
         });
+    }
+
+    private restaurarFocoAposConsulta(atendimento?: number): void {
+        if (atendimento === undefined || !this.injector) return;
+        afterNextRender(() => {
+            const destino = document.querySelector<HTMLElement>(`[data-acao-correcao="${atendimento}"]`)
+                ?? document.getElementById('titulo-agenda');
+            destino?.focus({ preventScroll: true });
+        }, { injector: this.injector });
     }
 
     alterarVisualizacao(v: VisualizacaoAgenda): void {
@@ -492,16 +507,30 @@ export class Agenda implements OnInit, OnDestroy {
     }
     readonly contratoExperimental = contratoExperimental;
     correcao?: AgendamentoDTO;
+    gatilhoCorrecao: HTMLElement | null = null;
+    erroCorrecao = '';
+
+    get destinoFrequencia(): 'PRESENTE' | 'FALTOU' {
+        return this.correcao?.frequenciaAssistencial === 'PRESENTE' ? 'FALTOU' : 'PRESENTE';
+    }
+
+    fecharCorrecao(evento?: Event): void {
+        evento?.preventDefault();
+        if (this.atualizandoId !== null) return;
+        this.correcao = undefined;
+    }
     revisaoDesatualizada = false;
     private agendaRecarregada = true;
     justificativa = '';
     tipoRegularizacao: 'RECUPERAR' | 'PRESENTE' | 'FALTOU' = 'RECUPERAR';
 
-    corrigirFrequencia(a: AgendamentoDTO): void {
+    corrigirFrequencia(a: AgendamentoDTO, evento?: MouseEvent): void {
         if (this.acoesBloqueadas || (!this.podeCorrigirFrequencia(a) && !this.podeRegularizar(a))) return;
         if (contratoExperimental) {
             if (this.revisaoDesatualizada && !this.agendaRecarregada) return;
             if (!this.revisaoDesatualizada || this.correcao?.id !== a.id) this.justificativa = '';
+            this.gatilhoCorrecao = evento?.currentTarget instanceof HTMLElement ? evento.currentTarget : null;
+            this.erroCorrecao = '';
             this.correcao = a;
             this.revisaoDesatualizada = false;
             this.tipoRegularizacao = 'RECUPERAR';
@@ -518,7 +547,8 @@ export class Agenda implements OnInit, OnDestroy {
         const justificativa = this.justificativa.trim();
         if (!a || (!this.podeCorrigirFrequencia(a) && !this.podeRegularizar(a)) || this.revisaoDesatualizada || this.acoesBloqueadas || justificativa.length < 10 || justificativa.length > 2000) return;
         this.erroGeral = null;
-        const destino = a.frequenciaAssistencial === 'PRESENTE' ? 'FALTOU' : 'PRESENTE';
+        this.erroCorrecao = '';
+        const destino = this.destinoFrequencia;
         const comando = a.situacaoReserva === 'CANCELADA' && a.frequenciaAssistencial === 'NAO_REGISTRADA'
             ? this.tipoRegularizacao === 'RECUPERAR'
                 ? this.agendamentoService.recuperarReserva(a.id, a.version, justificativa)
@@ -529,12 +559,12 @@ export class Agenda implements OnInit, OnDestroy {
             next: () => {
                 this.correcao = undefined;
                 this.atualizandoId = null;
-                this.carregarAgenda(true);
+                this.carregarAgenda(true, this.gatilhoCorrecao ? a.id : undefined);
             },
             error: (erro: HttpErrorResponse) => {
                 this.atualizandoId = null;
                 const resultado = interpretarErroHttp(erro, { escrita: true, padrao: 'Não foi possível atualizar a frequência.' });
-                this.erroGeral = resultado.mensagem;
+                this.erroCorrecao = resultado.mensagem;
                 this.cdr.markForCheck();
                 if (resultado.tipo === 'STALE_VERSION' || erro.status === 0 || erro.status >= 500) {
                     this.revisaoDesatualizada = true;

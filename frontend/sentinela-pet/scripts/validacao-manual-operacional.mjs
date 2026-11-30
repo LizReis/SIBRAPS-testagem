@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { createServer, request } from 'node:http';
-import { readFile, mkdir, writeFile } from 'node:fs/promises';
+import { readFile, mkdir, writeFile, rename } from 'node:fs/promises';
 import { resolve, extname, sep } from 'node:path';
 import { createRequire } from 'node:module';
 import { once } from 'node:events';
@@ -146,9 +146,22 @@ try {
     await p.locator('#busca').fill(cpf);
     await p.getByRole('option').filter({ hasText: nome }).click();
     await p.locator('#prof').selectOption(profissional.me.idPublico);
-    await p.locator('#data').fill('2026-11-25');
+    const dia = p.locator('[data-dia="2026-11-25"]');
+    await dia.waitFor();
+    assert(await dia.isEnabled());
+    assert(await p.locator('[data-dia="2026-11-23"]').isDisabled());
+    await p.getByRole('button', { name: 'Próximo mês' }).click();
+    await p.locator('[data-dia="2026-12-01"]').waitFor();
+    await p.getByRole('button', { name: 'Mês anterior' }).click();
+    await dia.click();
     await p.locator('.turns button').filter({ hasText: /Manhã|Manha/i }).click();
     await p.getByRole('button', { name: '09:00 disponível', exact: true }).click();
+    for (const width of [1280, 390]) {
+      await p.setViewportSize({ width, height: 850 });
+      assert(await p.locator('.steps > .actions').evaluate(el =>
+        Math.abs(el.getBoundingClientRect().right - el.previousElementSibling.getBoundingClientRect().right) < 2));
+    }
+    await p.setViewportSize({ width: 1280, height: 850 });
     const [reserva] = await Promise.all([resposta(p, 'POST', '/api/agendamentos', 201),
       p.getByRole('button', { name: 'Confirmar agendamento', exact: true }).click()]);
     assert.equal((await reserva.json()).situacaoReserva, 'AGENDADA');
@@ -347,6 +360,56 @@ try {
       await painel.screenshot({ path: resolve(output, 'historico-grupos-' + largura + '.png'), animations: 'disabled' });
     }
   });
+  if (process.env.SIBRAPS_ENSAIO_RELOGIO) {
+    await fase('correção retroativa de frequência nos dois sentidos', async () => {
+      const p = admin.page;
+      await p.goto(base + '/agenda/novo?pacienteId=' + cadastro.paciente);
+      await p.locator('#prof').selectOption(profissional.me.idPublico);
+      await p.locator('[data-dia="2026-11-24"]').click();
+      await p.locator('.turns button').filter({ hasText: /Manhã|Manha/i }).click();
+      assert.equal(await p.getByRole('button', { name: '08:00 disponível', exact: true }).count(), 0);
+      await p.getByRole('button', { name: '08:30 disponível', exact: true }).click();
+      const [reserva] = await Promise.all([resposta(p, 'POST', '/api/agendamentos', 201),
+        p.getByRole('button', { name: 'Confirmar agendamento', exact: true }).click()]);
+      const id = (await reserva.json()).id;
+      const arquivo = process.env.SIBRAPS_ENSAIO_RELOGIO;
+      const ajustar = async instante => {
+        await writeFile(arquivo + '.next', instante + '\n', { mode: 0o600 });
+        await rename(arquivo + '.next', arquivo);
+        await p.clock.setSystemTime(new Date(instante));
+      };
+      await ajustar('2026-11-24T16:00:00Z');
+      try {
+        await p.setViewportSize({ width: 390, height: 844 });
+        await p.goto(base + '/agenda?data=2026-11-24');
+        const cartao = p.locator('.appointment-card').filter({ hasText: '08:30' }).filter({ hasText: nome }).first();
+        await Promise.all([resposta(p, 'PATCH', '/api/agendamentos/' + id + '/status', 200),
+          cartao.getByRole('button', { name: 'Registrar presença de ' + nome }).click()]);
+        const abrir = cartao.getByRole('button', { name: 'Corrigir para Faltou' });
+        const dialogo = p.getByRole('dialog', { name: 'Correção de frequência' });
+        await abrir.click();
+        await dialogo.waitFor();
+        const confirmar = dialogo.getByRole('button', { name: 'Confirmar correção' });
+        assert(await confirmar.isDisabled());
+        await p.keyboard.press('Escape');
+        await dialogo.waitFor({ state: 'hidden' });
+        await p.waitForFunction(() => document.activeElement?.textContent?.includes('Corrigir para Faltou'));
+        assert.equal((await admin.consulta('/api/agendamentos/' + id)).frequenciaAssistencial, 'PRESENTE');
+        for (const [acao, destino] of [['Faltou', 'FALTOU'], ['Presente', 'PRESENTE']]) {
+          await cartao.getByRole('button', { name: 'Corrigir para ' + acao }).click();
+          await dialogo.locator('.transicao-correcao').getByText(acao, { exact: false }).waitFor();
+          await dialogo.getByLabel('Justificativa').fill('Frequência confirmada no ensaio sintético.');
+          const [r] = await Promise.all([resposta(p, 'PATCH', '/api/agendamentos/' + id + '/frequencia/correcao', 200), confirmar.click()]);
+          assert.equal((await r.json()).frequenciaAssistencial, destino);
+          await dialogo.waitFor({ state: 'hidden' });
+          await p.waitForFunction(() => document.activeElement?.hasAttribute('data-acao-correcao'));
+        }
+        assert.equal((await admin.consulta('/api/pacientes/' + cadastro.paciente + '/detalhe')).paciente.indicadores.countFaltas, 0);
+      } finally {
+        await ajustar('2026-11-24T11:00:00Z');
+      }
+    });
+  }
   await fase('inativação com motivo válido, persistência e reativação', async () => {
     const p = admin.page;
     const detalhe = '/pacientes/detalhes/' + cadastro.paciente;
@@ -393,6 +456,30 @@ try {
     await p.getByText(/Motivo: Inativação administrativa/).waitFor();
   });
 
+  await fase('sininho fecha por ação externa e navegação sem alterar o contador', async () => {
+    const p = admin.page;
+    await p.setViewportSize({ width: 1280, height: 820 });
+    await p.goto(base + '/relatorios');
+    const sino = p.getByRole('button', { name: 'Notificações', exact: true });
+    const painel = p.getByRole('region', { name: 'Notificações' });
+    await sino.waitFor();
+    assert.equal(await sino.getAttribute('aria-expanded'), 'false');
+    await sino.click();
+    await painel.waitFor();
+    await p.locator('.profile-avatar').click();
+    await painel.waitFor({ state: 'hidden' });
+    await sino.click();
+    await p.keyboard.press('Escape');
+    await painel.waitFor({ state: 'hidden' });
+    assert(await sino.evaluate(el => el === document.activeElement));
+    await sino.click();
+    await sino.click();
+    await painel.waitFor({ state: 'hidden' });
+    await sino.click();
+    await p.getByRole('link', { name: 'Pacientes', exact: true }).click();
+    await p.waitForURL('**/pacientes');
+    await painel.waitFor({ state: 'hidden' });
+  });
   await fase('solicitação profissional, aprovação, sininho em outra unidade e correção de óbito', async () => {
     const a = admin.page;
     const p = profissional.page;
@@ -419,7 +506,9 @@ try {
     await p.waitForFunction(() => document.querySelector('dialog input[name="dataObito"]')?.disabled === true);
     await solicitacao.getByLabel('Fonte da informação').selectOption('OUTRA');
     await solicitacao.getByLabel('Justificativa').fill('Solicitação sintética de registro de óbito.');
-    await solicitacao.getByLabel('Estou ciente dos efeitos de uma eventual confirmação.').check();
+    const aceiteObito = solicitacao.getByLabel('Estou ciente dos efeitos de uma eventual confirmação.');
+    assert(!(await aceiteObito.isChecked()));
+    await aceiteObito.check();
     await solicitacao.getByLabel('Descreva a fonte').waitFor();
     assert(await enviar.isDisabled());
     await solicitacao.getByLabel('Descreva a fonte').fill('Informação sintética para validação.');
@@ -429,6 +518,9 @@ try {
     assert.equal((await admin.consulta('/api/pacientes/' + cadastro.paciente + '/detalhe')).paciente.indicadores.statusPaciente, 'ATIVO');
 
     await a.setViewportSize({ width: 1280, height: 800 });
+    await a.clock.runFor(45001);
+    await a.locator('.notification-badge').waitFor();
+    assert.equal(await a.locator('.notification-button').getAttribute('aria-expanded'), 'false');
     await a.locator('.notification-button').click();
     const caixa = a.getByRole('region', { name: 'Notificações' });
     await caixa.getByText('Solicitação de registro de óbito', { exact: true }).waitFor();

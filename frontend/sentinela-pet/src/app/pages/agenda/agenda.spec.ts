@@ -112,7 +112,7 @@ describe('Agenda', () => {
     component.confirmarCorrecao();
     expect(component.revisaoDesatualizada).toBe(true);
     expect(component.justificativa).toBe('Justificativa sintética conferida.');
-    expect(component.erroGeral).toContain('desatualizados');
+    expect(component.erroCorrecao).toContain('desatualizados');
     expect(buscarAgendaPorPeriodo).not.toHaveBeenCalled();
     component.confirmarCorrecao();
     expect(corrigirFrequencia).toHaveBeenCalledOnce();

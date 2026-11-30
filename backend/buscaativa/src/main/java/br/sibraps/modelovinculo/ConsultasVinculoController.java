@@ -81,6 +81,12 @@ public class ConsultasVinculoController {
         return fatos.agenda(dataInicio, dataFim, profissionalId);
     }
 
+    @GetMapping("/agendamentos/disponibilidade")
+    AgendamentoServiceImpl.DisponibilidadePeriodo disponibilidade(@RequestParam UUID usuarioId,
+            @RequestParam LocalDate dataInicio, @RequestParam LocalDate dataFim) {
+        return fatos.disponibilidade(usuarioId, dataInicio, dataFim);
+    }
+
     @GetMapping("/agendamentos/vagas")
     Map<TurnoEnum, Integer> vagas(@RequestParam UUID usuarioId, @RequestParam LocalDate data) {
         return fatos.vagas(usuarioId, data);

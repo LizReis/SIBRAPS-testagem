@@ -144,6 +144,22 @@ public interface AgendamentoRepository extends JpaRepository<Agendamento, Long>,
     @Query("select count(a)>0 from Agendamento a where a.paciente=:paciente and a.dataAgendamento=:data and a.horaAtendimento=:hora and "
         + "a.frequenciaAssistencial=com.pet.buscaativa.entities.enums.FrequenciaAssistencial.PRESENTE and (:excluir is null or a.id<>:excluir)")
     boolean existsPresencaDoPaciente(@Param("paciente") Paciente paciente,@Param("data") LocalDate data,@Param("hora") LocalTime hora,@Param("excluir") Long excluir);
+    interface FaixaOcupada {
+        LocalDate getData();
+        LocalTime getHora();
+        TurnoEnum getTurno();
+        Boolean getOcupa();
+        SituacaoAtendimento getSituacao();
+    }
+
+    @Query("""
+            select a.dataAgendamento as data,a.horaAtendimento as hora,a.turnoAgendamento as turno,
+                   a.ocupaVaga as ocupa,a.situacaoAtendimento as situacao
+            from Agendamento a where a.usuario=:usuario and a.dataAgendamento between :inicio and :fim
+            and (a.ocupaVaga=true or a.frequenciaAssistencial=com.pet.buscaativa.entities.enums.FrequenciaAssistencial.PRESENTE)
+            """)
+    List<FaixaOcupada> faixasOcupadas(Usuario usuario, LocalDate inicio, LocalDate fim);
+
     boolean existsByAgendamentoOriginal_Id(Long id);
     boolean existsByAgendamentoOriginal_IdAndIdNot(Long id,Long atual);
 }

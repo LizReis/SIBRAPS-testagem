@@ -133,13 +133,18 @@ public class DtosAssistenciaisLocaisEnsaioService {
     }
 
     public HorariosDisponiveisDTO horarios(UUID profissional, LocalDate data, TurnoEnum turno) {
-        exigirProfissional(profissional, atores.autorizarOperacional().unidade());
-        return oferta.buscarHorariosDisponiveis(profissional, data, turno);
+        return oferta.horarios(exigirProfissional(profissional, atores.autorizarOperacional().unidade()), data, turno);
     }
 
     public java.util.Map<TurnoEnum, Integer> vagas(UUID profissional, LocalDate data) {
-        exigirProfissional(profissional, atores.autorizarOperacional().unidade());
-        return oferta.calcularVagasDisponiveis(profissional, data);
+        return oferta.vagas(exigirProfissional(profissional, atores.autorizarOperacional().unidade()), data);
+    }
+
+    public AgendamentoServiceImpl.DisponibilidadePeriodo disponibilidade(UUID profissional, LocalDate inicio, LocalDate fim) {
+        var contexto = atores.autorizarOperacional();
+        if (contexto.perfil() == TipoUsuario.PROFISSIONAL && !contexto.ator().equals(profissional))
+            throw new org.springframework.security.access.AccessDeniedException("Consulte a disponibilidade da própria agenda.");
+        return oferta.disponibilidade(exigirProfissional(profissional, contexto.unidade()), inicio, fim);
     }
 
     private Usuario exigirProfissional(UUID id, String unidade) {

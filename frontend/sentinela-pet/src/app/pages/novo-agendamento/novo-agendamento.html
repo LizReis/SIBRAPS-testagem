@@ -54,17 +54,37 @@
         <h2><span class="step-number">2</span>Escolher profissional e data</h2>
         <div class="fields">
           <div><label for="prof">Profissional</label><select id="prof" [(ngModel)]="profissionalSelecionadoId"
-              (change)="onProfissionalOuDataAlterado()" [disabled]="modoRemarcacao">
+              (change)="trocarProfissional()" [disabled]="modoRemarcacao || salvando">
               <option [ngValue]="null">Selecione o profissional</option>
               <option *ngFor="let p of profissionais" [value]="p.idPublico">{{p.nome}}</option>
             </select>
             <p class="state error-text" role="alert" *ngIf="errosPorCampo['usuarioId']">{{ errosPorCampo['usuarioId'] }}</p>
           </div>
-          <div><label for="data">Data do atendimento</label><input id="data" type="date" [(ngModel)]="dataSelecionada"
-              [min]="dataMinima" (change)="onProfissionalOuDataAlterado()">
-            <p class="state error-text" role="alert" *ngIf="errosPorCampo['dataAgendamento']">{{ errosPorCampo['dataAgendamento'] }}</p>
-          </div>
         </div>
+        <section class="disponibilidade" *ngIf="profissionalSelecionadoId" aria-labelledby="disponibilidade-titulo"
+          [attr.aria-busy]="consultandoMes">
+          <h3 id="disponibilidade-titulo">Disponibilidade do profissional</h3>
+          <header class="mes-disponibilidade">
+            <button type="button" aria-label="Mês anterior" (click)="mudarMes(-1)" [disabled]="salvando">‹</button>
+            <strong aria-live="polite">{{ mesFormatado }}</strong>
+            <button type="button" aria-label="Próximo mês" (click)="mudarMes(1)" [disabled]="salvando">›</button>
+          </header>
+          <p *ngIf="consultandoMes" role="status">Consultando o mês…</p>
+          <p *ngIf="erroMes" role="alert">{{ erroMes }} <button type="button" (click)="carregarDisponibilidade()">Tentar novamente</button></p>
+          <div class="dias-disponibilidade" *ngIf="diasDisponiveis.length" aria-label="Dias do mês">
+            <span *ngFor="let nome of ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb']" aria-hidden="true">{{ nome }}</span>
+            <button *ngFor="let dia of diasDisponiveis; first as primeiro" type="button" [attr.data-dia]="dia.data"
+              [attr.data-situacao]="dia.situacao" [style.grid-column-start]="primeiro ? inicioSemanaMes : null"
+              [attr.aria-label]="rotuloDia(dia)" [attr.aria-pressed]="dia.data === dataSelecionada"
+              [disabled]="dia.situacao !== 'COM_VAGAS' || salvando" (click)="selecionarDia(dia)">
+              {{ +dia.data.slice(8) }} <small aria-hidden="true">{{ dia.vagas || situacoesCalendario[dia.situacao].icone }}</small>
+            </button>
+          </div>
+          <ul class="legenda-disponibilidade" *ngIf="diasDisponiveis.length" aria-label="Legenda de disponibilidade">
+            <li *ngFor="let item of situacoesCalendario | keyvalue"><b aria-hidden="true">{{item.value.icone}}</b> {{item.value.rotulo}}</li>
+          </ul>
+        </section>
+        <p class="state error-text" role="alert" *ngIf="errosPorCampo['dataAgendamento']">{{ errosPorCampo['dataAgendamento'] }}</p>
         <div class="suggestions" *ngIf="modoRemarcacao&&sugestoesRemarcacao.length">Datas sugeridas: <button
             type="button" *ngFor="let d of sugestoesRemarcacao"
             (click)="selecionarDataSugerida(d)">{{formatarData(d)}}</button></div>
@@ -92,6 +112,13 @@
               *ngIf="horaAtendimento===h.hora.slice(0,5)">✓</i><small *ngIf="!h.disponivel">Ocupado</small></button>
         </div>
       </section>
+      <footer class="actions"><button type="button" class="cancel" (click)="cancelar()" [disabled]="salvando">×
+      Cancelar</button><button type="button" class="save" [disabled]="!podeConfirmar"
+      (click)="confirmarAgendamento()"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none"
+        stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M8 2v4M16 2v4M3 10h18M5 4h14a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z" />
+        <path d="m9 16 2 2 4-4" />
+      </svg>{{salvando?'Salvando...':(modoRemarcacao?'Confirmar remarcação':'Confirmar agendamento')}}</button></footer>
     </div>
     <aside class="summary">
       <h2><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0757d3"
@@ -129,11 +156,4 @@
       <p class="note">ⓘ Confira os dados antes de confirmar o agendamento.</p>
     </aside>
   </div>
-  <footer class="actions"><button type="button" class="cancel" (click)="cancelar()" [disabled]="salvando">×
-      Cancelar</button><button type="button" class="save" [disabled]="!podeConfirmar"
-      (click)="confirmarAgendamento()"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none"
-        stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-        <path d="M8 2v4M16 2v4M3 10h18M5 4h14a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z" />
-        <path d="m9 16 2 2 4-4" />
-      </svg>{{salvando?'Salvando...':(modoRemarcacao?'Confirmar remarcação':'Confirmar agendamento')}}</button></footer>
 </main>

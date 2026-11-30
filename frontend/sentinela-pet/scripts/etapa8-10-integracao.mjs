@@ -169,7 +169,7 @@ try {
   }
   async function escolherHorario(p,data,hora){
     const vagas=expectResponse(p,'GET',agendaPath+'/vagas',200,u=>u.searchParams.get('data')===data);
-    await p.locator('#data').fill(data);
+    await p.locator(`[data-dia="${data}"]`).click();
     assert((await (await vagas).json()).MANHA>0,'Oferta sintética deve ter vagas pela manhã');
     const horarios=expectResponse(p,'GET',agendaPath+'/horarios-disponiveis',200,u=>u.searchParams.get('data')===data&&u.searchParams.get('turno')==='MANHA');
     await p.locator('.turns button').filter({hasText:/Manhã|Manha/i}).click();
@@ -177,7 +177,15 @@ try {
     assert(disponiveis.horarios.some(h=>h.hora.slice(0,5)===hora&&h.disponivel),'API deve ofertar o horário escolhido: '+hora);
     await p.getByRole('button',{name:hora+' disponível',exact:true}).click();
   }
+  async function ajustarRelogio(instante) {
+    const arquivo=process.env.SIBRAPS_ENSAIO_RELOGIO;
+    assert(arquivo,'Arquivo temporário de relógio obrigatório');
+    await writeFile(arquivo+'.next',instante+'\n',{mode:0o600});
+    await rename(arquivo+'.next',arquivo);
+    for(const c of contexts) for(const p of c.pages()) await p.clock.setSystemTime(new Date(instante));
+  }
   async function criar(hora){
+    await ajustarRelogio('2026-11-24T11:00:00Z');
     const p=recepcaoA.page;
     await p.goto(base+'/agenda/novo');
     await p.getByRole('heading',{name:'Novo Agendamento',exact:true}).waitFor();
@@ -197,6 +205,7 @@ try {
     await p.waitForURL('**/agenda?*');
     assert.equal(dados.situacaoReserva,'AGENDADA');
     assert.equal(dados.frequenciaAssistencial,'NAO_REGISTRADA');
+    await ajustarRelogio('2026-11-24T22:00:00Z');
     return dados;
   }
   async function falta(ag,hora){
@@ -229,7 +238,7 @@ try {
     assert.equal(denied.status(),403);
     const p=await abrirAgenda(a);
     await cartao(p,'09:00').getByRole('button',{name:'Corrigir para Presente'}).click();
-    const confirmar=p.getByRole('button',{name:'Confirmar operação'});
+    const confirmar=p.getByRole('button',{name:'Confirmar correção'});
     assert(await confirmar.isDisabled());
     await p.getByLabel('Justificativa').fill(motivo);
     const resp=expectResponse(p,'PATCH',rota,200);
@@ -275,10 +284,7 @@ try {
     const arquivo=process.env.SIBRAPS_ENSAIO_RELOGIO;
     assert(arquivo,'Arquivo temporário de relógio obrigatório');
     assert.equal((await readFile(arquivo,'utf8')).trim(),'2026-11-24T22:00:00Z');
-    const instante='2026-11-25T22:00:00Z';
-    await writeFile(arquivo+'.next',instante+'\n',{mode:0o600});
-    await rename(arquivo+'.next',arquivo);
-    for(const c of contexts) for(const p of c.pages()) await p.clock.setSystemTime(new Date(instante));
+    await ajustarRelogio('2026-11-25T22:00:00Z');
   }
   await step('falta na remarcação aciona RF22 apenas no vínculo local',async()=>{
     assert.equal((await detail(a,pessoa)).paciente.indicadores.gatilhoVisitaAcionado,false);
@@ -329,7 +335,7 @@ try {
     const card=cartao(p,'09:30');
     await card.getByText('Frequência: Faltou',{exact:true}).waitFor();
     await card.getByRole('button',{name:'Corrigir para Presente'}).click();
-    const confirmar=p.getByRole('button',{name:'Confirmar operação'});
+    const confirmar=p.getByRole('button',{name:'Confirmar correção'});
     assert(await confirmar.isDisabled());
     await p.getByLabel('Justificativa').fill('Correção retroativa comprovada em ensaio sintético.');
     const resp=expectResponse(p,'PATCH',agendaPath+'/'+segundo.id+'/frequencia/correcao',200);
@@ -1333,6 +1339,7 @@ try {
     await p.locator('#prof').selectOption(profCapsId);
     const opcoes=await p.locator('#prof option').evaluateAll(els=>els.map(x=>x.value));
     assert(!opcoes.includes(coordenador),'Profissional USF não deve ser selecionável no CAPS');
+    await ajustarRelogio('2026-11-25T11:00:00Z');
     await escolherHorario(p,amanha,horaCaps);
     const criar=expectResponse(p,'POST',agendaPath,201);
     await p.getByRole('button',{name:'Confirmar agendamento',exact:true}).click();
@@ -1343,6 +1350,7 @@ try {
     await abrirAgenda(capsRecep,amanha);
     const card=cartao(p,horaCaps);
     await card.getByText('Frequência: Não registrada',{exact:true}).waitFor();
+    await ajustarRelogio('2026-11-26T00:30:00Z');
     const faltaC=expectResponse(p,'PATCH',agendaPath+'/'+ag.id+'/status',200,u=>u.searchParams.get('novoStatus')==='FALTOU');
     await card.getByRole('button',{name:'Registrar falta de '+nome,exact:true}).click();
     const faltou=await (await faltaC).json();
@@ -1355,7 +1363,7 @@ try {
     for(const actor of [a,admin,adminB])assert.equal((await escreverCaps(actor,'patch',rota,dados)).status(),404);
     const q=await abrirAgenda(capsProf,amanha);
     await cartao(q,horaCaps).getByRole('button',{name:'Corrigir para Presente'}).click();
-    const confirmar=q.getByRole('button',{name:'Confirmar operação'});
+    const confirmar=q.getByRole('button',{name:'Confirmar correção'});
     assert(await confirmar.isDisabled());await q.getByLabel('Justificativa').fill(motivoCaps);
     const corr=expectResponse(q,'PATCH',rota,200);
     await confirmar.click();reservaCaps=await (await corr).json();

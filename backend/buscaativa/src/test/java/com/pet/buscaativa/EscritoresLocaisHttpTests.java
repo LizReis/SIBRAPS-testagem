@@ -385,6 +385,77 @@ class EscritoresLocaisHttpTests extends SecurityTestSupport {
     }
 
     @Test
+    void disponibilidadeConsolidadaEEscritaUsamHorariosEstritamenteFuturos() throws Exception {
+        var token = login(recepcao);
+        var externo = login(recepcaoB);
+        var clinico = login(profissional);
+        var pessoa = uuid(criarCadastro(token, cadastro("30123456711", "700000000000099",
+                "Disponibilidade", usfA)), "paciente");
+        tx.executeWithoutResult(ignorado -> {
+            for (var dia : List.of(HOJE, HOJE.plusDays(1))) {
+                var oferta = new DisponibilidadeExcecao();
+                oferta.setUsuario(em.find(Usuario.class, profissional.getId()));
+                oferta.setData(dia);
+                oferta.setTurno(TurnoEnum.MANHA);
+                oferta.setCapacidade(dia.equals(HOJE) ? 3 : 1);
+                em.persist(oferta);
+            }
+        });
+        var relogio = PersistenciaIndicadoresLocaisIntegrationTests.RelogioHistorico.HISTORICO;
+        relogio.set(Instant.parse("2026-11-24T12:00:00Z"));
+        String base = RAIZ + "/agendamentos";
+        java.util.function.Supplier<MockHttpServletRequestBuilder> consulta = () -> get(base + "/disponibilidade").param("usuarioId", profissional.getIdPublico().toString())
+                .param("dataInicio", HOJE.minusDays(1).toString()).param("dataFim", HOJE.plusDays(2).toString());
+        enviar(consulta.get(), token, null).andExpect(status().isOk()).andExpect(jsonPath("$.hoje").value(HOJE.toString()))
+                .andExpect(jsonPath("$.dias[0].situacao").value("PASSADO"))
+                .andExpect(jsonPath("$.dias[1].situacao").value("COM_VAGAS"))
+                .andExpect(jsonPath("$.dias[2].vagas").value(1))
+                .andExpect(jsonPath("$.dias[3].situacao").value("SEM_CONFIGURACAO"));
+        enviar(consulta.get(), externo, null).andExpect(status().isNotFound());
+        enviar(get(base + "/horarios-disponiveis").param("usuarioId", profissional.getIdPublico().toString())
+                .param("data", HOJE.toString()).param("turno", "MANHA"), token, null)
+                .andExpect(status().isOk()).andExpect(jsonPath("$.horarios[0].hora").value("09:30:00"));
+        for (var tentativa : List.of(reservaEm(pessoa, HOJE.minusDays(1), "09:30"),
+                reservaEm(pessoa, HOJE, "08:30"), reservaEm(pessoa, HOJE, "09:00")))
+            enviar(post(base), token, tentativa).andExpect(status().isUnprocessableContent());
+
+        var original = resposta(enviar(post(base), token, reservaEm(pessoa, HOJE, "09:30"))
+                .andExpect(status().isCreated()));
+        var futura = resposta(enviar(post(base), token, reservaEm(pessoa, HOJE.plusDays(1), "09:30"))
+                .andExpect(status().isCreated()));
+        enviar(consulta.get(), token, null).andExpect(status().isOk())
+                .andExpect(jsonPath("$.dias[2].situacao").value("SEM_VAGAS"));
+        enviar(post(base), token, reservaEm(pessoa, HOJE.plusDays(1), "10:00")).andExpect(status().isConflict());
+        enviar(statusIndividual(base + "/" + futura.path("id").asLong(), futura, "CANCELADO"), token, null)
+                .andExpect(status().isOk());
+        enviar(consulta.get(), token, null).andExpect(status().isOk()).andExpect(jsonPath("$.dias[2].vagas").value(1));
+
+        relogio.set(Instant.parse("2026-11-24T13:30:00Z"));
+        var remarcacao = reservaEm(pessoa, HOJE, "10:00");
+        remarcacao.put("agendamentoOriginalId", original.path("id").asLong());
+        remarcacao.put("version", original.path("version").asInt());
+        enviar(post(base), token, remarcacao).andExpect(status().isUnprocessableContent());
+        remarcacao.put("horaAtendimento", "11:00");
+        enviar(post(base), token, remarcacao).andExpect(status().isCreated());
+
+        // A janela de escrita de novas reservas não se aplica a fatos históricos.
+        relogio.set(Instant.parse("2026-11-24T15:00:00Z"));
+        var agendamentos = resposta(enviar(get(base + "/agenda/" + HOJE), token, null).andExpect(status().isOk()));
+        var atendimento = agendamentos.valueStream().filter(a -> a.path("horaAtendimento").asString().equals("11:00:00"))
+                .findFirst().orElseThrow();
+        var rota = base + "/" + atendimento.path("id").asLong();
+        var presente = resposta(enviar(statusIndividual(rota, atendimento, "PRESENTE"), token, null).andExpect(status().isOk()));
+        enviar(patch(rota + "/frequencia/correcao"), clinico, Map.of("novaFrequencia", "FALTOU",
+                "version", presente.path("version").asInt(), "justificativa", JUSTIFICATIVA))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.frequenciaAssistencial").value("FALTOU"));
+    }
+
+    private Map<String, Object> reservaEm(UUID paciente, LocalDate dia, String hora) {
+        return new java.util.HashMap<>(Map.of("pacienteId", paciente, "usuarioId", profissional.getIdPublico(),
+                "dataAgendamento", dia, "horaAtendimento", hora, "turnoAgendamento", "MANHA"));
+    }
+
+    @Test
     @Sql("/agenda-migration/h2/V33__registro_global_obito.sql")
     void obitoGlobalPreservaVinculosFrequenciasEIsolaDecisoesENotificacoes() throws Exception {
         var outros = tx.execute(ignorado -> List.of(usuario(TipoUsuario.ADMINISTRADOR, usfB),
@@ -647,9 +718,16 @@ class EscritoresLocaisHttpTests extends SecurityTestSupport {
     }
 
     private JsonNode marcar(UUID pessoa, String token, String hora) throws Exception {
-        return resposta(enviar(post(RAIZ + "/agendamentos"), token, Map.of("pacienteId", pessoa,
-                "usuarioId", profissional.getIdPublico(), "dataAgendamento", HOJE, "horaAtendimento", hora,
-                "turnoAgendamento", "MANHA")).andExpect(status().isCreated()));
+        var relogio = PersistenciaIndicadoresLocaisIntegrationTests.RelogioHistorico.HISTORICO;
+        var anterior = relogio.get();
+        relogio.set(Instant.parse("2026-11-24T10:00:00Z"));
+        try {
+            return resposta(enviar(post(RAIZ + "/agendamentos"), token, reservaEm(pessoa, HOJE, hora))
+                    .andExpect(status().isCreated()));
+        } finally {
+            if (anterior == null) relogio.remove();
+            else relogio.set(anterior);
+        }
     }
 
     private static MockHttpServletRequestBuilder statusIndividual(String rota, JsonNode agenda, String status) {

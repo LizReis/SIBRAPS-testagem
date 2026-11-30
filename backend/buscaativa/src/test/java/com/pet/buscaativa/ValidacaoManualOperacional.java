@@ -4,8 +4,6 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.time.Clock;
 import java.time.DayOfWeek;
-import java.time.Instant;
-import java.time.ZoneId;
 import java.util.List;
 import java.util.Locale;
 
@@ -112,7 +110,7 @@ public final class ValidacaoManualOperacional {
         @Bean
         @Primary
         Clock relogioCi() {
-            return Clock.fixed(Instant.parse("2026-11-24T11:00:00Z"), ZoneId.of("America/Bahia"));
+            return br.sibraps.ensaiohttp.AplicacaoEnsaioLocal.relogioSintetico("2026-11-24T11:00:00Z");
         }
 
         @Bean

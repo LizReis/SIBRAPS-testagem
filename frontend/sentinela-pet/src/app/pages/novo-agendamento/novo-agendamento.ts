@@ -7,6 +7,7 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import {
   Subject,
+  Subscription,
   catchError,
   debounceTime,
   distinctUntilChanged,
@@ -19,6 +20,7 @@ import {
 
 import {
   AgendamentoService,
+  DiaDisponibilidade,
   rotuloReserva,
   rotuloFrequencia,
   HorarioDisponivel,
@@ -54,7 +56,19 @@ export class NovoAgendamento implements OnInit, OnDestroy {
   profissionalSelecionadoId: string | null = null;
 
   dataSelecionada = '';
-  readonly dataMinima = this.dataLocalHoje();
+  dataMinima = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Bahia' }).format(new Date());
+  mesDisponibilidade = this.dataMinima.slice(0, 7);
+  diasDisponiveis: DiaDisponibilidade[] = [];
+  consultandoMes = false;
+  erroMes = '';
+  private consultaMes?: Subscription;
+  private consultaVagas?: Subscription;
+  readonly situacoesCalendario = {
+    COM_VAGAS: { icone: '✓', rotulo: 'Com vagas' },
+    SEM_VAGAS: { icone: '×', rotulo: 'Sem vagas' },
+    SEM_CONFIGURACAO: { icone: '–', rotulo: 'Sem atendimento configurado' },
+    PASSADO: { icone: '◷', rotulo: 'Dia passado' },
+  };
 
   vagas: VagasPorTurno | null = null;
   consultandoVagas = false;
@@ -79,7 +93,7 @@ export class NovoAgendamento implements OnInit, OnDestroy {
     usuarioId: string;
     data: string;
     turno: string;
-  }>();
+  } | null>();
   private readonly cdr = inject(ChangeDetectorRef);
   private readonly destroy$ = new Subject<void>();
 
@@ -187,6 +201,7 @@ export class NovoAgendamento implements OnInit, OnDestroy {
     this.horarioConsulta$
       .pipe(
         switchMap((consulta) => {
+          if (!consulta) return of(null);
           this.consultandoHorarios = true;
           this.erroHorarios = null;
 
@@ -300,6 +315,7 @@ export class NovoAgendamento implements OnInit, OnDestroy {
         });
 
         this.carregandoRemarcacao = false;
+        this.carregarDisponibilidade();
         if (this.dataSelecionada) this.onProfissionalOuDataAlterado();
         this.cdr.markForCheck();
 
@@ -322,7 +338,64 @@ export class NovoAgendamento implements OnInit, OnDestroy {
     });
   }
 
+  trocarProfissional(): void {
+    this.dataSelecionada = '';
+    this.mesDisponibilidade = this.dataMinima.slice(0, 7);
+    this.onProfissionalOuDataAlterado();
+    this.carregarDisponibilidade();
+  }
+
+  get mesFormatado(): string {
+    return new Intl.DateTimeFormat('pt-BR', { month: 'long', year: 'numeric', timeZone: 'UTC' })
+      .format(new Date(this.mesDisponibilidade + '-01T00:00:00Z'));
+  }
+
+  get inicioSemanaMes(): number {
+    return new Date(this.mesDisponibilidade + '-01T00:00:00Z').getUTCDay() + 1;
+  }
+
+  mudarMes(deslocamento: number): void {
+    const [ano, mes] = this.mesDisponibilidade.split('-').map(Number);
+    this.mesDisponibilidade = new Date(Date.UTC(ano, mes - 1 + deslocamento, 1)).toISOString().slice(0, 7);
+    this.carregarDisponibilidade();
+  }
+
+  carregarDisponibilidade(): void {
+    this.consultaMes?.unsubscribe();
+    this.diasDisponiveis = [];
+    this.erroMes = '';
+    const profissional = this.profissionalSelecionadoId;
+    if (!profissional) return;
+    const [ano, mes] = this.mesDisponibilidade.split('-').map(Number);
+    const fim = new Date(Date.UTC(ano, mes, 0)).toISOString().slice(0, 10);
+    this.consultandoMes = true;
+    this.consultaMes = this.agendamentoService.consultarDisponibilidade(profissional, this.mesDisponibilidade + '-01', fim)
+      .pipe(takeUntil(this.destroy$), finalize(() => {
+        this.consultandoMes = false;
+        this.cdr.markForCheck();
+      })).subscribe({
+        next: resultado => {
+          this.dataMinima = resultado.hoje;
+          this.diasDisponiveis = resultado.dias;
+        },
+        error: erro => this.erroMes = interpretarErroHttp(erro, {
+          padrao: 'Não foi possível consultar a disponibilidade do mês.',
+        }).mensagem,
+      });
+  }
+
+  selecionarDia(dia: DiaDisponibilidade): void {
+    if (dia.situacao === 'COM_VAGAS') this.selecionarDataSugerida(dia.data);
+  }
+
+  rotuloDia(dia: DiaDisponibilidade): string {
+    return `${this.formatarData(dia.data)} · ${dia.vagas === 1 ? '1 vaga' :
+      dia.vagas > 1 ? dia.vagas + ' vagas' : this.situacoesCalendario[dia.situacao].rotulo}`;
+  }
+
   onProfissionalOuDataAlterado(): void {
+    this.consultaVagas?.unsubscribe();
+    this.horarioConsulta$.next(null);
     this.vagas = null;
     this.turnoSelecionado = null;
     this.limparHorario();
@@ -334,9 +407,9 @@ export class NovoAgendamento implements OnInit, OnDestroy {
 
     this.consultandoVagas = true;
 
-    this.agendamentoService
+    this.consultaVagas = this.agendamentoService
       .consultarVagas(this.profissionalSelecionadoId, this.dataSelecionada)
-      .pipe(
+      .pipe(takeUntil(this.destroy$),
         finalize(() => {
           this.consultandoVagas = false;
           this.cdr.markForCheck();
@@ -345,6 +418,11 @@ export class NovoAgendamento implements OnInit, OnDestroy {
       .subscribe({
         next: (vagas) => {
           this.vagas = vagas;
+          if (vagas.MANHA + vagas.TARDE === 0) {
+            this.dataSelecionada = '';
+            this.erroGeral = 'Esta data ficou sem horários disponíveis. Selecione outro dia.';
+            this.carregarDisponibilidade();
+          }
           this.cdr.markForCheck();
         },
         error: (erro) => {
@@ -355,7 +433,12 @@ export class NovoAgendamento implements OnInit, OnDestroy {
   }
 
   selecionarDataSugerida(data: string): void {
+    if (data < this.dataMinima) return;
     this.dataSelecionada = data;
+    if (data.slice(0, 7) !== this.mesDisponibilidade) {
+      this.mesDisponibilidade = data.slice(0, 7);
+      this.carregarDisponibilidade();
+    }
     this.onProfissionalOuDataAlterado();
   }
 
@@ -454,6 +537,10 @@ export class NovoAgendamento implements OnInit, OnDestroy {
     for (const campo of resultado.campos) {
       this.errosPorCampo[campo.fieldName] = campo.message;
     }
+    if (erro.status === 409 || erro.status === 422 && resultado.campos.length === 0 && resultado.tipo !== 'STALE_VERSION') {
+      this.onProfissionalOuDataAlterado();
+      this.carregarDisponibilidade();
+    }
     this.erroGeral = resultado.mensagem;
     if (this.modoRemarcacao && (resultado.tipo === 'STALE_VERSION' || erro.status === 0 || erro.status >= 500)) {
       this.originalDesatualizado = true;
@@ -544,15 +631,10 @@ export class NovoAgendamento implements OnInit, OnDestroy {
       return 'Não há mais vagas disponíveis neste turno.';
     }
 
+    if (motivo === 'SEM_HORARIOS_FUTUROS_LIVRES') {
+      return 'Este turno não possui mais horários futuros livres.';
+    }
     return 'Nenhum horário disponível para este turno.';
   }
 
-  private dataLocalHoje(): string {
-    const data = new Date();
-    const doisDigitos = (valor: number) => String(valor).padStart(2, '0');
-
-    return `${data.getFullYear()}-${doisDigitos(data.getMonth() + 1)}-${doisDigitos(
-      data.getDate(),
-    )}`;
-  }
 }
