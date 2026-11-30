@@ -1,3 +1,4 @@
+import { PendenciasObito } from './pendencias-obito';
 import { CommonModule } from '@angular/common';
 import { afterNextRender, ChangeDetectorRef, Component, DestroyRef, ElementRef, Injector, OnInit, inject, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -11,7 +12,7 @@ import { RelatorioService } from '../../services/relatorio-service';
 @Component({
   selector: 'app-pendencias-clinicas',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink],
+  imports: [CommonModule, FormsModule, RouterLink, PendenciasObito],
   templateUrl: './pendencias-clinicas.html',
   styleUrls: ['../../shared/admin-page.css', './pendencias-clinicas.css'],
 })

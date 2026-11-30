@@ -54,7 +54,7 @@ final class LegacyMigrationFixture {
         return source;
     }
 
-    static void migrarDaV17AteV32(DataSource banco) throws Exception {
+    static void migrarDaV17AteV33(DataSource banco) throws Exception {
         AgendaMigrationTool.migrarTransicao(banco);
         AgendaMigrationTool.migrarCoberturaHistorica(banco);
         AgendaMigrationTool.migrarMarcoHistorico(banco);
@@ -70,6 +70,7 @@ final class LegacyMigrationFixture {
         AgendaMigrationTool.migrarReaberturaOrigem(banco);
         AgendaMigrationTool.migrarEvidenciaOrigem(banco);
         AgendaMigrationTool.migrarDesignacaoSessao(banco);
+        AgendaMigrationTool.migrarObitoGlobal(banco);
     }
 
     /** Prepara uma fixture histórica gravável antes de usar o mapeamento JPA atual. */
@@ -78,6 +79,11 @@ final class LegacyMigrationFixture {
         var script = new ClassPathResource(
                 "agenda-migration/h2/V32__designacao_profissional_sessao.sql");
         new ResourceDatabasePopulator(script).execute(source);
+    }
+
+    static void prepararObitoGlobal(DataSource source) {
+        new ResourceDatabasePopulator(new ClassPathResource(
+                "agenda-migration/h2/V33__registro_global_obito.sql")).execute(source);
     }
 
     static Map<String, List<String>> columns(DataSource source) {

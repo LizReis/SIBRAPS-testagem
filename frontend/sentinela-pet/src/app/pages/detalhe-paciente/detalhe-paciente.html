@@ -1,4 +1,4 @@
-<main class="page" *ngIf="detalhe as d" [attr.inert]="modal || acaoAdministrativa ? '' : null">
+<main class="sibraps-page page" *ngIf="detalhe as d" [attr.inert]="modal || acaoAdministrativa ? '' : null">
   <div *ngIf="sucesso" class="feedback-toast success" role="status">
     <span>✓</span>
     {{ sucesso }}
@@ -15,10 +15,10 @@
     </div>
     <div class="head-actions"><a routerLink="/pacientes">Voltar</a><a *ngIf="podeEditar"
         [routerLink]="['/pacientes/editar',id]" class="primary">Editar cadastro compartilhado</a><button *ngIf="ativo&&podeGerenciar"
-        class="danger" [disabled]="salvando || vinculoDesatualizado" (click)="erroModal = ''; motivo = ''; descricao = ''; modal = 'encerrar'">Encerrar acompanhamento</button>
+        class="danger" [disabled]="salvando || vinculoDesatualizado" (click)="abrirEncerramento($event)">Encerrar acompanhamento</button>
       <button *ngIf="ativo && podeAdministrar" (click)="abrirAcaoAdministrativa('configurar', $event)">Configurar acompanhamento</button>
       <button *ngIf="ativo && podeAdministrar" (click)="abrirAcaoAdministrativa('inativar', $event)">Inativar vínculo</button>
-      <button *ngIf="p?.statusPaciente && !ativo && podeAdministrar" (click)="abrirAcaoAdministrativa('reativar')">Reativar vínculo</button>
+      <button *ngIf="p?.statusPaciente && p?.statusPaciente !== 'OBITO' && !ativo && podeAdministrar" (click)="abrirAcaoAdministrativa('reativar')">Reativar vínculo</button>
     </div>
   </header>
   <h2>Acompanhamento na unidade</h2>
@@ -123,10 +123,17 @@
       </section>
     </div>
     <aside>
+      <ng-container *ngIf="p?.local as local">
+        <section *ngIf="contratoExperimental && (podeGerenciar || p?.statusPaciente === 'OBITO')" class="card">
+          <app-registro-obito [paciente]="id" [vinculo]="local.vinculo" [nome]="p?.nome ?? ''"
+            [administrador]="podeAdministrar" [podeSolicitar]="podeGerenciar" [obitoEfetivo]="p?.statusPaciente === 'OBITO'"
+            (atualizado)="obitoAtualizado($event)" />
+        </section>
+      </ng-container>
       <section class="card attention">
         <h2>Situação do acompanhamento local</h2>
         <dl>
-          <div><dt>Unidade do vínculo</dt><dd>{{ p?.unidade || 'Não confirmada' }}</dd></div>
+          <div><dt>Unidade do vínculo</dt><dd>{{ p?.nomeUnidade || 'Nome da unidade indisponível' }}</dd></div>
           <div><dt>Vínculo assistencial</dt><dd>{{ p?.local ? 'Vínculo desta unidade' : 'Não confirmado' }}</dd></div>
           <div><dt>Estado clínico</dt><dd>{{ rotuloSituacaoVinculo(p?.statusPaciente ?? 'Não confirmado') }}</dd></div>
           <div><dt>Modalidade</dt><dd>{{ p?.tipoAcompanhamento ? label(p?.tipoAcompanhamento) : 'Não confirmada' }}</dd></div>
@@ -143,7 +150,7 @@
       </section>
       <section class="card quick">
         <h2>Ações rápidas</h2><a [routerLink]="['/pacientes/detalhes',id,'historico']">Ver histórico completo</a><a
-          *ngIf="podeAgendar" routerLink="/agenda/novo" [queryParams]="{pacienteId:id}">Novo agendamento</a><a *ngIf="podeEditar"
+          *ngIf="podeAgendar && ativo" routerLink="/agenda/novo" [queryParams]="{pacienteId:id}">Novo agendamento</a><a *ngIf="podeEditar"
           [routerLink]="['/pacientes/editar',id]">Atualizar contato</a>
       </section>
     </aside>
@@ -161,7 +168,7 @@
           <option value="ALTA_TERAPEUTICA">Alta terapêutica</option>
           <option value="TRANSFERENCIA_OUTRA_UNIDADE">Transferência para outra unidade</option>
           <option value="ABANDONO_TRATAMENTO">Abandono de tratamento</option>
-          <option *ngIf="!contratoExperimental" value="OBITO">Óbito</option>
+          <option value="OBITO">Óbito</option>
           <option value="OUTRO">Outro</option>
         </select></label></ng-container><label *ngIf="modal==='busca'||motivo==='OUTRO'">
       Descrição do registro
@@ -181,7 +188,7 @@
         salvando
         ? 'Registrando...'
         : modal === 'encerrar'
-        ? 'Confirmar encerramento'
+        ? (contratoExperimental && motivo === 'OBITO' ? 'Continuar para registro de óbito' : 'Confirmar encerramento')
         : 'Registrar'
         }}
       </button></div>
@@ -259,7 +266,7 @@
     <footer>
       <button type="button" (click)="acaoAdministrativa=''" [disabled]="salvando">Cancelar</button>
       <button type="submit" class="primary" [disabled]="salvando || vinculoDesatualizado || !motivoInativacaoValido">
-        {{ salvando ? 'Salvando…' : 'Confirmar inativação' }}
+        {{ salvando ? 'Salvando…' : motivoInativacao === 'OBITO' ? 'Continuar para registro de óbito' : 'Confirmar inativação' }}
       </button>
     </footer>
   </form>

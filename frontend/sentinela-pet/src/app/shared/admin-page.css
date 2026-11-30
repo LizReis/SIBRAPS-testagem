@@ -4,9 +4,6 @@
 }
 
 .admin-page {
-    max-width: 1260px;
-    margin-inline: auto;
-    padding: clamp(1rem, 3vw, 2.5rem);
     display: grid;
     gap: 1.25rem;
 }

@@ -17,6 +17,9 @@ export interface ParticipanteSessaoPayload {
   pacienteId: string;
   nomePaciente: string;
   statusPresenca: StatusPresencaGrupo | null;
+  frequenciaEmRevisaoObito?: boolean;
+  frequenciaDesconsideradaObito?: boolean;
+  encerradaPorObito?: boolean;
 }
 
 export interface GrupoTerapeuticoPayload {

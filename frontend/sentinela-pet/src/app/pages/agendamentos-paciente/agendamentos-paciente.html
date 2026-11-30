@@ -1,4 +1,4 @@
-<main class="page">
+<main class="sibraps-page page">
   <p
     class="state"
     aria-live="polite"
@@ -112,9 +112,10 @@
                 {{ label(a.tipoAcompanhamento) }}
               </td>
 
-              <td data-label="Reserva">{{ rotuloReserva(a.situacaoReserva) }}</td>
+              <td data-label="Reserva">{{ rotuloReserva(a.situacaoReserva) }}<small *ngIf="a.motivoCancelamento">{{ a.motivoCancelamento }}</small></td>
               <td data-label="Frequência">
                 {{ rotuloFrequencia(a.frequenciaAssistencial) }}
+                <small *ngIf="a.frequenciaEmRevisaoObito">Em revisão por óbito</small>
                 <small *ngIf="a.migracaoPendente">Requer conferência</small>
               </td>
               <td *ngIf="podeConsultarAuditoria" data-label="Auditoria"><a [routerLink]="['/auditoria-correcoes/individual', a.id]">Consultar correções</a></td>
@@ -129,7 +130,7 @@
         <p>Nenhum agendamento encontrado para este paciente.</p>
 
         <a
-          *ngIf="podeAgendar" routerLink="/agenda/novo"
+          *ngIf="podeAgendar && d.paciente.statusPaciente !== 'OBITO'" routerLink="/agenda/novo"
           [queryParams]="{ pacienteId: id }"
         >
           Novo agendamento

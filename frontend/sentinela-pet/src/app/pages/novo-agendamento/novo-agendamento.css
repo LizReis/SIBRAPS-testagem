@@ -3,9 +3,8 @@
 }
 
 .container {
-    max-width: 1220px;
-    margin: auto;
-    padding: 30px 32px 40px;
+
+
     color: #0f1d3a
 }
 
@@ -384,9 +383,7 @@ dd small {
 }
 
 @media(max-width:600px) {
-    .container {
-        padding: 20px 14px
-    }
+
 
     .page-header {
         align-items: flex-start
@@ -423,3 +420,5 @@ dd small {
         grid-template-columns: repeat(2, 1fr)
     }
 }
+
+.page-grid { max-inline-size: 78rem; }

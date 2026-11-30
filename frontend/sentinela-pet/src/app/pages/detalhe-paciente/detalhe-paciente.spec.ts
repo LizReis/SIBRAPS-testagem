@@ -5,6 +5,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 
 import { PacienteDetalhe, PacienteService } from '../../services/paciente/paciente-service';
 import { UsuarioLogadoService } from '../../services/usuario-logado-service';
+import { RegistroObitoService } from '../../services/registro-obito-service';
 import { DetalhePaciente } from './detalhe-paciente';
 
 describe('DetalhePaciente', () => {
@@ -34,6 +35,7 @@ describe('DetalhePaciente', () => {
       imports: [DetalhePaciente],
       providers: [
         provideRouter([]),
+        { provide: RegistroObitoService, useValue: { detalhe: () => of({ atual: null, solicitacoes: [], auditoriaLocal: [] }) } },
         { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => 'id-publico-correto' } } } },
         { provide: PacienteService, useValue: { buscarDetalhe, registrarBuscaAtiva, inativarPaciente, encerrar } },
         { provide: UsuarioLogadoService, useValue: { obterUsuarioLogado: () => of({ tipoUsuario: 'RECEPCAO' }) } },
@@ -77,7 +79,7 @@ describe('DetalhePaciente', () => {
     component.podeAdministrar = true;
     component.abrirAcaoAdministrativa('inativar');
 
-    for (const motivo of ['', 'OBITO', 'OUTRO']) {
+    for (const motivo of ['', 'MOTIVO_INVALIDO', 'OUTRO']) {
       component.motivoInativacao = motivo;
       component.descricaoInativacao = '  ';
       expect(component.motivoInativacaoValido).toBe(false);

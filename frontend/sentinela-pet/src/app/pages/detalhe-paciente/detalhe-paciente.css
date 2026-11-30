@@ -45,11 +45,6 @@
     font-size: 18px;
 }
 
-.page {
-    max-width: 1280px;
-    margin: auto;
-    padding: 30px
-}
 
 .patient-head,
 .identity,
@@ -314,9 +309,7 @@
 }
 
 @media(max-width:600px) {
-    .page {
-        padding: 16px
-    }
+
 
     .head-actions {
         flex-wrap: wrap

@@ -1,4 +1,4 @@
-<main class="page">
+<main class="sibraps-page page">
   <header class="page-head">
     <div>
       <h1>Pacientes</h1>
@@ -58,11 +58,11 @@
           <tr *ngFor="let p of dados.pacientes">
             <td data-label="Paciente">
               <div class="person"><span
-                  class="avatar">{{iniciais(p.nome)}}</span><span><b>{{p.nome}}</b><small>{{label(p.tipoAcompanhamento)}}</small></span>
+                  class="avatar">{{iniciais(p.nome)}}</span><span><b>{{p.nome}}</b><small>{{label(p.tipoAcompanhamento)}}</small><small *ngIf="p.statusPaciente === 'OBITO'" class="obito-lista">Óbito</small></span>
               </div>
             </td>
             <td data-label="Documento">{{documento(p)}}</td>
-            <td data-label="Unidade">{{p.unidade || 'Não informada'}}</td>
+            <td data-label="Unidade">{{p.nomeUnidade || 'Nome da unidade indisponível'}}</td>
             <td data-label="Faltas">{{p.countFaltas ?? 'Não confirmado'}}</td>
             <td data-label="Classificação"><span class="badge"
                 [class]="'badge '+(p.classificacaoRisco?.toLowerCase() ?? 'unknown')">{{label(p.classificacaoRisco)}}</span><small *ngIf="p.revisaoNecessaria">Requer conferência</small></td>

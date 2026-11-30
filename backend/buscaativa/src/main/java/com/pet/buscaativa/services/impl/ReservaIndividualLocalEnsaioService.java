@@ -34,6 +34,7 @@ public class ReservaIndividualLocalEnsaioService {
     private final HistoricoPacienteService historico;
     private final EntityManager em;
     private final Clock clock;
+    private final EstadoObitoGlobal obitos;
 
     public record Resultado(Long atendimento, Integer versao) {}
 
@@ -57,6 +58,7 @@ public class ReservaIndividualLocalEnsaioService {
         }, contexto, profissional);
         var local = recursos.vinculos().get(paciente);
         var responsavel = recursos.atores().referencia();
+        obitos.exigirSemObito(local.getPaciente());
         if (!evidencia.analisar(local).comprovada())
             throw new ConflictException("Estado local do acompanhamento pendente de comprovação.");
         if (local.getStatusPaciente() != StatusPaciente.ATIVO)

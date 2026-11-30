@@ -120,13 +120,14 @@ class ModeloVinculoOperacionalTests {
         LegacyMigrationFixture.backup(banco, backupV17);
         var controleV17 = LegacyMigrationFixture.restore(temp.resolve("controle-v17"), backupV17);
         LegacyMigrationFixture.prepararMapeamentoAtualDeSessao(controleV17);
+        LegacyMigrationFixture.prepararObitoGlobal(controleV17);
         try (var anterior = iniciar(controleV17)) {
             var tokenAdmin = login(anterior, administrador);
             var marcoSemV18 = http(anterior, "POST", "/api/painel/historico/marco", tokenAdmin, null);
             assertThat(marcoSemV18.statusCode()).isEqualTo(409);
             assertThat(json(anterior, marcoSemV18).path("message").asString()).contains("V18");
         }
-        LegacyMigrationFixture.migrarDaV17AteV32(banco);
+        LegacyMigrationFixture.migrarDaV17AteV33(banco);
         try (var primeira = iniciar(banco); var segunda = iniciar(banco)) {
             for (String bean : List.of("pacienteController", "agendamentoController", "grupoTerapeuticoController",
                     "agendaMigratedIndicatorsInitializer", "monitoramentoBuscaAtiva", "alertaPacientesVermelhosScheduler",
@@ -326,6 +327,7 @@ class ModeloVinculoOperacionalTests {
         assertThat(AgendaMigrationTool.migrarTransicao(banco).migrationsExecuted).isEqualTo(1);
         assertThat(AgendaMigrationTool.migrarTransicao(banco).migrationsExecuted).isZero();
         LegacyMigrationFixture.prepararMapeamentoAtualDeSessao(banco);
+        LegacyMigrationFixture.prepararObitoGlobal(banco);
         var sql = new JdbcTemplate(banco);
         long unidadeA = usf(sql, "Histórico A");
         long unidadeB = usf(sql, "Histórico B");
@@ -431,7 +433,7 @@ class ModeloVinculoOperacionalTests {
         var banco = LegacyMigrationFixture.legacy(temp.resolve("historico-automatico-integrado"));
         AgendaMigrationTool.migrar(banco);
         AgendaMigrationTool.migrarIdentidade(banco);
-        LegacyMigrationFixture.migrarDaV17AteV32(banco);
+        LegacyMigrationFixture.migrarDaV17AteV33(banco);
         var sql = new JdbcTemplate(banco);
         long usfA = usf(sql,"Automático A");
         long usfB = usf(sql,"Automático B");
@@ -804,6 +806,8 @@ class ModeloVinculoOperacionalTests {
                 .hasMessage("Banco operacional requer a designação de sessão V32 completa.");
         assertThat(AgendaMigrationTool.migrarDesignacaoSessao(banco).migrationsExecuted).isEqualTo(1);
         assertThat(AgendaMigrationTool.migrarDesignacaoSessao(banco).migrationsExecuted).isZero();
+        assertThat(AgendaMigrationTool.migrarObitoGlobal(banco).migrationsExecuted).isEqualTo(1);
+        assertThat(AgendaMigrationTool.migrarObitoGlobal(banco).migrationsExecuted).isZero();
         var schema = new JdbcTemplate(banco);
         assertThat(schema.queryForObject("select count(*) from tb_sessao_grupo where profissional_designado_id is not null",
                 Long.class)).isZero();

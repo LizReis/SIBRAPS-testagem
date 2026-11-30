@@ -1,4 +1,4 @@
-<main class="historico-container">
+<main class="sibraps-page historico-container">
   <section *ngIf="carregando" class="estado-card" aria-live="polite">
     <span class="spinner" aria-hidden="true"></span>
     <p>Carregando histórico do paciente...</p>
@@ -83,8 +83,9 @@
               <span *ngIf="evento.nomeResponsavel"> — {{ evento.nomeResponsavel }}</span>
             </p>
             <p class="metadados secundario" *ngIf="evento.funcaoResponsavel || evento.nomeUnidade">
-              {{ formatarEnum(evento.funcaoResponsavel) }}<span *ngIf="evento.funcaoResponsavel && evento.nomeUnidade"> · </span>{{ formatarEnum(evento.nomeUnidade) }}
+              {{ formatarEnum(evento.funcaoResponsavel) }}<span *ngIf="evento.funcaoResponsavel && evento.nomeUnidade"> · </span>{{ evento.nomeUnidade || 'Nome da unidade indisponível' }}
             </p>
+            <p *ngIf="evento.emRevisaoObito" role="status">Frequência registrada em revisão por óbito.</p>
             <p *ngIf="evento.desconsiderado" role="status">Registro preservado — frequência desconsiderada nos cálculos por resolução.</p>
             <p *ngIf="evento.origemCorrigida">Origem histórica reconhecida por revisão.</p>
             <p class="descricao" *ngIf="evento.descricao">{{ descricaoEvento(evento) }}</p>
@@ -103,6 +104,7 @@
             <div><dt>Situação da sessão</dt><dd>{{ formatarEnum(sessao.status) }}</dd></div>
             <div><dt>Frequência</dt><dd>{{ sessao.status === 'REALIZADA' ? (sessao.frequencia ? formatarEnum(sessao.frequencia) : 'Frequência não confirmada') : 'Sem frequência confirmada' }}</dd></div>
           </dl>
+          <p *ngIf="sessao.emRevisaoObito" class="frequencia-desconsiderada">Frequência registrada em revisão por óbito.</p>
           <p *ngIf="sessao.desconsiderado" class="frequencia-desconsiderada">Frequência desconsiderada por resolução (registro preservado)</p>
         </li>
       </ul>

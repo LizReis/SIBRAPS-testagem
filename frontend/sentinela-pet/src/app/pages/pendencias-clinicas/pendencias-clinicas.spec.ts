@@ -1,4 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { RegistroObitoService } from '../../services/registro-obito-service';
 import { provideRouter } from '@angular/router';
 import { HttpErrorResponse } from '@angular/common/http';
 import { of, Subject, throwError } from 'rxjs';
@@ -17,7 +18,8 @@ describe('PendenciasClinicas', () => {
   let api: {pendencias: ReturnType<typeof vi.fn>; decidir: ReturnType<typeof vi.fn>};
   beforeEach(async () => {
     api = {pendencias:vi.fn().mockReturnValue(of(pagina)), decidir:vi.fn().mockReturnValue(of('decisao-sintetica'))};
-    await TestBed.configureTestingModule({imports:[PendenciasClinicas], providers:[provideRouter([]), {provide:RelatorioService,useValue:api}]}).compileComponents();
+    await TestBed.configureTestingModule({imports:[PendenciasClinicas], providers:[provideRouter([]), {provide:RelatorioService,useValue:api},
+      {provide:RegistroObitoService,useValue:{solicitacoes: () => of([])}}]}).compileComponents();
     fixture=TestBed.createComponent(PendenciasClinicas);
     c=fixture.componentInstance;
     fixture.detectChanges();

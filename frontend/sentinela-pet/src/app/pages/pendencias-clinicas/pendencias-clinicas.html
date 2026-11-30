@@ -1,4 +1,4 @@
-<main class="admin-page" aria-labelledby="pendencias-title">
+<main class="sibraps-page admin-page" aria-labelledby="pendencias-title">
   <header class="admin-heading">
     <div class="admin-icon" aria-hidden="true"><i class="bi bi-clipboard"></i></div>
     <div>
@@ -79,4 +79,5 @@
     <p *ngIf="p.revisaoOrigem && !exigeConsulta && !salvando"><a [routerLink]="['/pacientes/detalhes', p.paciente, 'revisoes', p.vinculo, 'origem', p.ticket]">Consultar prova, aplicação e auditoria de origem</a></p>
     <p *ngIf="p.revisaoOrigem === false && p.estado === 'APROVADA' && !exigeConsulta && !salvando"><a [routerLink]="['/pacientes/detalhes', p.paciente, 'revisoes', p.vinculo, 'resolucoes', p.ticket]">Conferir fatos para resolução vinculada à decisão</a></p>
   </section>
+  <app-pendencias-obito />
 </main>

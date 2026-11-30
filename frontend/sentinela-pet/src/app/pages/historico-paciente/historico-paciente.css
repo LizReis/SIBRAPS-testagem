@@ -7,10 +7,6 @@
 }
 
 .historico-container {
-    width: 100%;
-    max-width: 1200px;
-    margin: 0 auto;
-    padding: 24px;
     color: #0f172a;
 }
 
@@ -362,9 +358,7 @@ button:focus-visible {
 }
 
 @media (max-width: 600px) {
-    .historico-container {
-        padding: 4px;
-    }
+
 
     .titulo-linha h1 {
         font-size: 24px;

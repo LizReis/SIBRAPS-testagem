@@ -1,5 +1,4 @@
 .agenda-page {
-    padding: 56px clamp(20px, 4vw, 64px);
     background: #f4f7fb;
     min-height: 100%;
     color: #0f1b3d
@@ -350,7 +349,6 @@
     background: #e2e8f0;
     color: #334155
 }
-
 
 
 .appointment-actions {
@@ -712,9 +710,7 @@ select:focus-visible {
 }
 
 @media(max-width:760px) {
-    .agenda-page {
-        padding: 28px 14px
-    }
+
 
     .toolbar-card,
     .page-header,

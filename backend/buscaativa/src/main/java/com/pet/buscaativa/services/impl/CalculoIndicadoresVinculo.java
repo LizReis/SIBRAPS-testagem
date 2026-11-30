@@ -27,6 +27,7 @@ import lombok.RequiredArgsConstructor;
 class CalculoIndicadoresVinculo {
     private final LinhaDoTempoFrequenciasVinculoService linhaDoTempo;
     private final PoliticaVisitaDomiciliar politicaVisita;
+    private final EstadoObitoGlobal obitos;
 
     record Resultado(LinhaDoTempoFrequenciasVinculoService.Evidencias evidencias,
             DiagnosticoFaltasConsecutivasVinculoService.Resultado frequencias,
@@ -49,6 +50,11 @@ class CalculoIndicadoresVinculo {
             case INICIALIZACAO_AUDITADA, TRANSICAO_AUDITADA -> { }
         }
         StatusPaciente status = causasStatus.isEmpty() ? vinculo.getStatusPaciente() : null;
+        if (obitos.atual(vinculo.getPaciente().getId()) != null) {
+            causasStatus.clear();
+            status = StatusPaciente.OBITO;
+        }
+        if (!evidencias.emRevisaoObito().isEmpty()) pendencia = true;
         var tipo = vinculo.getTipoAcompanhamento();
         var causasTipo = tipo == null ? EnumSet.of(Motivo.TIPO_AUSENTE) : EnumSet.noneOf(Motivo.class);
         var causasPendencia = pendencia == null

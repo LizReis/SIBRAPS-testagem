@@ -42,6 +42,7 @@ public class EstadoClinicoLocalEnsaioService {
     private final VinculoAssistencialRepository vinculos;
     private final HistoricoPacienteRepository historicos;
     private final Clock clock;
+    private final EstadoObitoGlobal obitos;
 
     public record Resultado(UUID vinculo, StatusPaciente status, TipoAcompanhamento tipo, Integer versao) {}
 
@@ -53,6 +54,7 @@ public class EstadoClinicoLocalEnsaioService {
         var autorizados = bloqueados.atores();
         Usuario ator = autorizados.ator();
         var local = bloqueados.vinculos().get(paciente);
+        obitos.exigirSemObito(local.getPaciente());
         CoordenacaoEscritaClinicaEnsaio.validarVersao(versao, local.getVersion());
         if (tipo == null) throw new ValidationException("Tipo de acompanhamento obrigatório.");
         Usuario profissional = autorizados.referencia();
@@ -83,6 +85,7 @@ public class EstadoClinicoLocalEnsaioService {
         var bloqueados = coordenacao.paraVinculo(atores.autorizar(somenteAdministrador), paciente, vinculo, null);
         Usuario ator = bloqueados.atores().ator();
         var local = bloqueados.vinculos().get(paciente);
+        obitos.exigirSemObito(local.getPaciente());
         CoordenacaoEscritaClinicaEnsaio.validarVersao(versao, local.getVersion());
         if (dados == null || dados.motivo() == null || dados.statusPaciente() == null
                 || dados.statusPaciente() == StatusPaciente.ATIVO || dados.statusPaciente() == local.getStatusPaciente())
@@ -110,6 +113,7 @@ public class EstadoClinicoLocalEnsaioService {
         var bloqueados = coordenacao.paraVinculo(atores.autorizar(true), paciente, vinculo, null);
         Usuario ator = bloqueados.atores().ator();
         var local = bloqueados.vinculos().get(paciente);
+        obitos.exigirSemObito(local.getPaciente());
         CoordenacaoEscritaClinicaEnsaio.validarVersao(versao, local.getVersion());
         if (local.getStatusPaciente() == null || local.getStatusPaciente() == StatusPaciente.ATIVO)
             throw new ValidationException("Reativação exige status local não ativo registrado.");

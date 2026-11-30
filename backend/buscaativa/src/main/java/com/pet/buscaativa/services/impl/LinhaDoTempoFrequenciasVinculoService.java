@@ -37,6 +37,7 @@ public class LinhaDoTempoFrequenciasVinculoService {
     private final AutorizacaoVinculoAssistencialService autorizacao;
     private final EntityManager em;
     private final AgendamentoRepository agendaRepositorio;
+    private final EstadoObitoGlobal obitos;
 
     public enum Fonte { ATENDIMENTO_INDIVIDUAL, SESSAO_GRUPO }
 
@@ -68,11 +69,14 @@ public class LinhaDoTempoFrequenciasVinculoService {
             Diagnostico diagnosticoBruto, List<Agendamento> agendaBruta,
             List<SessaoGrupoParticipante> participacoesBrutas,
             java.util.Set<ProjecaoResolucaoFrequencia.Chave> desconsiderados,
-            boolean resolucaoInconclusiva) {
+            boolean resolucaoInconclusiva, java.util.Set<ProjecaoResolucaoFrequencia.Chave> emRevisaoObito) {
         Evidencias(Diagnostico diagnostico,List<Agendamento> agenda,
                 List<SessaoGrupoParticipante> participacoes,boolean agendaLocalInconclusiva) {
             this(diagnostico,agenda,participacoes,agendaLocalInconclusiva,diagnostico,agenda,participacoes,
-                    java.util.Set.of(),false);
+                    java.util.Set.of(),false,java.util.Set.of());
+        }
+        boolean emRevisaoObito(Fonte fonte, Long id) {
+            return emRevisaoObito.contains(new ProjecaoResolucaoFrequencia.Chave(fonte,id));
         }
         boolean desconsiderado(Fonte fonte,Long id) {
             return desconsiderados.contains(new ProjecaoResolucaoFrequencia.Chave(fonte,id));
@@ -88,6 +92,32 @@ public class LinhaDoTempoFrequenciasVinculoService {
      * resoluções continua conferindo os fatos brutos por examinar().
      */
     Evidencias examinarEfetivo(VinculoAssistencial vinculo, boolean incluirReservas) {
+        return projetarObito(vinculo, examinarResolucoes(vinculo, incluirReservas));
+    }
+
+    private Evidencias projetarObito(VinculoAssistencial vinculo, Evidencias base) {
+        var revisoes = obitos.revisoesEfetivas(vinculo);
+        if (revisoes.isEmpty()) return base;
+        var pendentes = new java.util.HashSet<ProjecaoResolucaoFrequencia.Chave>();
+        var desconsiderados = new java.util.HashSet<>(base.desconsiderados());
+        for (var revisao : revisoes) {
+            var chave = new ProjecaoResolucaoFrequencia.Chave(Fonte.valueOf(revisao.fonte()), revisao.registro());
+            if (revisao.situacao().equals("PENDENTE")) pendentes.add(chave);
+            else desconsiderados.add(chave);
+        }
+        var d = base.diagnostico();
+        var eventos = d.eventosComOrigemLocal().stream().filter(e -> {
+            var chave = new ProjecaoResolucaoFrequencia.Chave(e.fonte(), e.registroId());
+            return !pendentes.contains(chave) && !desconsiderados.contains(chave);
+        }).toList();
+        var efetivo = new Diagnostico(eventos, d.agendamentosSemOrigemComFrequencia(), d.presencasGrupoSemOrigem(),
+                d.frequenciasInconsistentes() + pendentes.size(), d.agendamentosLocaisPendentesDeEvidencia());
+        return new Evidencias(efetivo, base.agenda(), base.participacoes(), base.agendaLocalInconclusiva(),
+                base.diagnosticoBruto(), base.agendaBruta(), base.participacoesBrutas(),
+                java.util.Set.copyOf(desconsiderados), base.resolucaoInconclusiva(), java.util.Set.copyOf(pendentes));
+    }
+
+    private Evidencias examinarResolucoes(VinculoAssistencial vinculo, boolean incluirReservas) {
         // Carregar responsáveis e cadeia mesmo quando o consumidor pede
         // apenas a sequência. Sem V24 o comportamento anterior é preservado.
         boolean instalada=((Number)em.createNativeQuery("""
@@ -117,7 +147,7 @@ public class LinhaDoTempoFrequenciasVinculoService {
             var inconclusivo=new Diagnostico(d.eventosComOrigemLocal(),d.agendamentosSemOrigemComFrequencia(),
                     d.presencasGrupoSemOrigem(),d.frequenciasInconsistentes()+1,d.agendamentosLocaisPendentesDeEvidencia());
             return new Evidencias(inconclusivo,bruto.agenda(),bruto.participacoes(),bruto.agendaLocalInconclusiva(),
-                    d,bruto.agenda(),bruto.participacoes(),java.util.Set.of(),true);
+                    d,bruto.agenda(),bruto.participacoes(),java.util.Set.of(),true,java.util.Set.of());
         }
         if(linhas.isEmpty()) return bruto;
         var resolucoes=linhas.stream().map(r->new ProjecaoResolucaoFrequencia.Resolucao(
@@ -153,7 +183,7 @@ public class LinhaDoTempoFrequenciasVinculoService {
         var participacoes=bruto.participacoes().stream().filter(p->!excluidos.contains(
                 new ProjecaoResolucaoFrequencia.Chave(Fonte.SESSAO_GRUPO,p.getId()))).toList();
         return new Evidencias(efetivo,agenda,participacoes,bruto.agendaLocalInconclusiva(),
-                d,bruto.agenda(),bruto.participacoes(),excluidos,projecao.inconclusivo());
+                d,bruto.agenda(),bruto.participacoes(),excluidos,projecao.inconclusivo(),java.util.Set.of());
     }
 
     void exigirSemResolucaoAtiva(VinculoAssistencial local,Fonte fonte,Long id) {

@@ -1,4 +1,4 @@
-<main class="relatorios-page" aria-labelledby="revisoes-title">
+<main class="sibraps-page relatorios-page" aria-labelledby="revisoes-title">
   <header class="page-header">
     <h1 id="revisoes-title">Revisões clínicas</h1>
     <p>Solicite a conferência de um registro do acompanhamento local. Solicitar não modifica frequência, origem ou indicadores.</p>
@@ -12,7 +12,7 @@
   <ng-container *ngIf="prontuario as p">
     <p><a [routerLink]="['/pacientes/detalhes', paciente, 'revisoes', vinculo, 'resolucoes']">Conferir duplicidades e consultar resoluções de frequência</a></p>
     <section class="card table-card">
-      <header class="card-header"><h2>{{ p.paciente.nome }} — {{ p.paciente.unidade }}</h2>
+      <header class="card-header"><h2>{{ p.paciente.nome }} — {{ p.paciente.nomeUnidade || 'Nome da unidade indisponível' }}</h2>
         <p>Registros disponíveis para conferência. O servidor verifica a elegibilidade de cada solicitação.</p></header>
       <div class="table-wrapper"><table>
         <thead><tr><th>Tipo</th><th>Registro</th><th>Data e horário</th><th>Ação</th></tr></thead>

@@ -50,6 +50,7 @@ public class FrequenciaColetivaLocalEnsaioService {
     private final EscopoUnidadeService escopo;
     private final EntityManager em;
     private final Clock clock;
+    private final EstadoObitoGlobal obitos;
     private final EvidenciaStatusVinculo evidenciaEstado;
     private final DesignacaoSessaoService designacoes;
 
@@ -102,6 +103,12 @@ public class FrequenciaColetivaLocalEnsaioService {
             em.refresh(p);
             if (!id.equals(p.getSessaoGrupo().getId()) || !registro.paciente().equals(p.getPaciente().getIdPublico())
                     || registro.frequencia() != p.getStatusPresenca()) throw CoordenacaoEscritaClinicaEnsaio.mudou();
+            if (!correcao && (obitos.participacaoEncerrada(p.getId()) || !obitos.permiteNovaFrequencia(
+                    p.getPaciente(), sessao.getDataSessao(), sessao.getHorario()))) {
+                if (frequencias.containsKey(registro.paciente()))
+                    throw new ConflictException("Frequência incompatível com o registro de óbito.");
+                continue;
+            }
             var destino = frequencias.getOrDefault(registro.paciente(), correcao ? p.getStatusPresenca() : FALTOU);
             if (correcao && p.getStatusPresenca() == destino) continue;
             if (correcao && (p.getStatusPresenca() != PRESENTE && p.getStatusPresenca() != FALTOU))
@@ -212,6 +219,9 @@ public class FrequenciaColetivaLocalEnsaioService {
         var p = sessao.getParticipantes().stream().filter(x -> paciente.equals(x.getPaciente().getIdPublico()))
                 .findFirst().orElseThrow(() -> new ResourceNotFoundException("Participante não encontrado."));
         if (p.getStatusPresenca() == frequencia) return sessao.getVersion();
+        if (obitos.participacaoEncerrada(p.getId()) || !obitos.permiteNovaFrequencia(
+                p.getPaciente(), sessao.getDataSessao(), sessao.getHorario()))
+            throw new ConflictException("Frequência incompatível com o registro de óbito.");
         p.setStatusPresenca(frequencia);
         em.lock(sessao, LockModeType.PESSIMISTIC_FORCE_INCREMENT);
         em.flush();

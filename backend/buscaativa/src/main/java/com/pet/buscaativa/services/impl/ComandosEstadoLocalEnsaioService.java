@@ -29,7 +29,7 @@ public class ComandosEstadoLocalEnsaioService {
             EncerramentoPacienteDTO dto) {
         if (dto == null) throw new ValidationException("Informe o encerramento.");
         if (dto.statusPaciente()==StatusPaciente.OBITO || dto.motivo()==MotivoEncerramento.OBITO)
-            throw new ValidationException("Óbito fora do escopo deste ensaio de integração.");
+            throw new ValidationException("Use o registro global de óbito para registrar ou solicitar essa informação.");
         return estado.encerrar(paciente,vinculo,versao,dto);
     }
     @Transactional

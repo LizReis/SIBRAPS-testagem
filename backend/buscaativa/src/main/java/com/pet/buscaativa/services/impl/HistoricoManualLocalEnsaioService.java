@@ -22,11 +22,13 @@ public class HistoricoManualLocalEnsaioService {
     private final CoordenacaoEscritaClinicaEnsaio coordenacao;
     private final EntityManager em;
     private final Clock clock;
+    private final EstadoObitoGlobal obitos;
 
     @Transactional
     public Long registrar(UUID paciente, UUID vinculo, Integer versao, RegistroHistoricoPacienteDTO dados) {
         var recursos = coordenacao.paraVinculo(atores.autorizar(false), paciente, vinculo, null);
         var local = recursos.vinculos().get(paciente);
+        obitos.exigirSemObito(local.getPaciente());
         CoordenacaoEscritaClinicaEnsaio.validarVersao(versao, local.getVersion());
         if (dados == null || (dados.tipo() != TipoEventoHistoricoPaciente.BUSCA_ATIVA
                 && dados.tipo() != TipoEventoHistoricoPaciente.PARTICIPACAO_GRUPO_TERAPEUTICO))

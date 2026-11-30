@@ -50,6 +50,7 @@ public class ModeloVinculoConfig {
             EscritoresVinculoController.Individual.class, EscritoresVinculoController.Coletivo.class,
             br.sibraps.modelovinculo.ResolucoesFrequenciaController.class,
             br.sibraps.modelovinculo.RevisaoOrigemController.class,
+            br.sibraps.modelovinculo.ObitoGlobalController.class,
             br.sibraps.modelovinculo.AuditoriaCorrecaoLocalController.class})
     static class Operacional {
         @Bean
@@ -96,6 +97,7 @@ public class ModeloVinculoConfig {
                         ReaberturaOrigemSchemaGuard.verificar(fonte);
                         EvidenciaOrigemSchemaGuard.verificar(fonte);
                         DesignacaoSessaoSchemaGuard.verificar(fonte);
+                        com.pet.buscaativa.migration.ObitoGlobalSchemaGuard.verificar(fonte);
                     }
                     return bean;
                 }

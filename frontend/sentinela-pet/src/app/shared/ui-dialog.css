@@ -51,3 +51,6 @@
     .ui-dialog header, .ui-dialog-body, .ui-dialog footer { padding-inline: .9rem; }
     .ui-dialog footer button { flex: 1 1 auto; }
 }
+
+.ui-dialog label.ui-dialog-check { display: flex; align-items: center; gap: .55rem; min-height: 2.75rem; }
+.ui-dialog .ui-dialog-check input { flex: 0 0 1.15rem; width: 1.15rem; height: 1.15rem; min-height: 0; padding: 0; accent-color: #004aad; }

@@ -6,10 +6,34 @@
 
   <!-- Profile -->
   <div class="header-actions">
-    <button type="button" class="notification-button" aria-label="Notificações">
-      <span class="bi bi-bell" aria-hidden="true"></span>
-      @if (totalNotificacoes !== null && totalNotificacoes > 0) { <span class="notification-badge">{{ totalNotificacoes }}</span> }
-    </button>
+    <div class="notification-area" (keydown.escape)="fecharNotificacoes(); sino.focus()">
+      <button #sino type="button" class="notification-button" aria-label="Notificações"
+        aria-controls="notificacoes-internas" [attr.aria-expanded]="caixaAberta()" (click)="abrirNotificacoes()">
+        <span class="bi bi-bell" aria-hidden="true"></span>
+        @if (totalNotificacoes(); as total) { <span class="notification-badge" aria-label="Notificações não lidas">{{ total }}</span> }
+      </button>
+      <section class="notification-panel" id="notificacoes-internas" [hidden]="!caixaAberta()" aria-labelledby="titulo-notificacoes">
+        <h2 id="titulo-notificacoes">Notificações</h2>
+        @if (erroNotificacoes()) { <p role="alert">Não foi possível atualizar as notificações.</p> }
+        <ul>
+          @for (item of itens(); track item.id) {
+            <li [class.nao-lida]="!item.lida">
+              <p><strong>{{ mensagens[item.tipo] }}</strong></p>
+              <p>{{ item.paciente }}</p>
+              <time [attr.datetime]="item.registradaEm">{{ item.registradaEm | date:'dd/MM/yyyy HH:mm' }}</time>
+              <div class="notification-actions">
+                <a #destino [routerLink]="item.tipo === 'SOLICITADO' ? ['/pendencias-clinicas'] : ['/pacientes/detalhes', item.pacienteId]"
+                  [queryParams]="item.tipo === 'SOLICITADO' ? {} : {vinculo: item.vinculo}"
+                  (click)="ler(item); fecharNotificacoes()">{{ item.tipo === 'SOLICITADO' ? 'Ver solicitações' : 'Ver paciente' }}</a>
+                @if (!item.lida) { <button type="button" (click)="ler(item, destino)">Marcar como lida</button> }
+              </div>
+            </li>
+          } @empty {
+            @if (!erroNotificacoes()) { <li>Nenhuma notificação por enquanto.</li> }
+          }
+        </ul>
+      </section>
+    </div>
     @if (userName) { <div class="profile-info"><strong>{{ userName }}</strong><span>{{ userRole }}</span></div> }
     <div class="profile-avatar" [style.background]="avatarColor" [attr.aria-label]="userName ? 'Avatar de ' + userName + ', ' + userRole : 'Avatar do usuário logado'">
       <span class="avatar-initials">{{ userInitials }}</span>

@@ -50,7 +50,7 @@ public class ConsultasClinicasLocaisEnsaioService {
             Boolean indicadoresPendentes, boolean revisaoNecessaria, Set<Motivo> motivos) {}
 
     public record Item(UUID idPublico, UUID vinculo, Integer versao, Integer versaoCadastro, String unidade, String nome,
-            String cpf, String cns, LocalDate dataNascimento, Indicadores indicadores) {}
+            String cpf, String cns, LocalDate dataNascimento, Indicadores indicadores, String nomeUnidade) {}
     public record Pagina(List<Item> pacientes, int paginaAtual, int tamanhoPagina, long totalRegistros, int totalPaginas) {}
 
     public record EnderecoLeitura(String cidade, String estado, String bairro, String logradouro,
@@ -61,10 +61,11 @@ public class ConsultasClinicasLocaisEnsaioService {
     public record Detalhe(Item paciente, Cadastro cadastro, UsuarioReferenciaDTO profissionalReferencia,
             boolean referenciaInconclusiva, ProximoAgendamentoDTO proximoAgendamento) {}
     public record Participacao(Long sessao, Long grupo, String tema, LocalDate data, LocalTime hora,
-            StatusSessaoGrupo status, StatusPresencaGrupo frequencia, boolean desconsiderado) {}
+            StatusSessaoGrupo status, StatusPresencaGrupo frequencia, boolean desconsiderado, boolean emRevisaoObito) {}
     public record Evento(Long id, TipoEventoHistoricoPaciente tipo, SituacaoAtendimento situacao,
             LocalDateTime ocorridoEm, String descricao, Long agendamentoId, Long sessaoId,
-            String nomeResponsavel, String unidadeOrigem, Integer numeroFaltaConsecutiva, boolean desconsiderado, boolean origemCorrigida) {}
+            String nomeResponsavel, String unidadeOrigem, Integer numeroFaltaConsecutiva, boolean desconsiderado,
+            boolean origemCorrigida, boolean emRevisaoObito) {}
     public record Prontuario(Item paciente, List<AgendamentoDTO> atendimentos, List<Participacao> sessoes,
             List<Evento> historico, Long presencasComprovadas, Long faltasComprovadas,
             boolean historicoLocalRequerConferencia, List<Long> atendimentosDesconsiderados) {}
@@ -127,6 +128,7 @@ public class ConsultasClinicasLocaisEnsaioService {
         var ref=v.getProfissionalReferencia();
         boolean refInconclusiva=ref!=null && !AtoresEstadoClinicoLocalEnsaio.elegivel(ref,v.getUnidadeChave(),false);
         var proximo=l.calculo().evidencias().agendaBruta().stream()
+                .filter(a -> l.item().indicadores().statusPaciente() != StatusPaciente.OBITO)
                 .filter(a->a.getDataAgendamento()!=null && a.getHoraAtendimento()!=null
                         && !a.getDataAgendamento().isBefore(LocalDate.now(clock))
                         && Boolean.TRUE.equals(a.getOcupaVaga())
@@ -155,7 +157,8 @@ public class ConsultasClinicasLocaisEnsaioService {
             return new Participacao(s.getId(),s.getGrupo().getId(),s.getGrupo().getTema(),s.getDataSessao(),
                     s.getHorario(),s.getStatus(),s.getStatus()==StatusSessaoGrupo.REALIZADA
                             && AvaliacaoProvenienciaClinica.frequenciaRegistrada(p.getStatusPresenca())
-                            ?p.getStatusPresenca():null, ev.desconsiderado(LinhaDoTempoFrequenciasVinculoService.Fonte.SESSAO_GRUPO,p.getId()));
+                            ?p.getStatusPresenca():null, ev.desconsiderado(LinhaDoTempoFrequenciasVinculoService.Fonte.SESSAO_GRUPO,p.getId()),
+                    ev.emRevisaoObito(LinhaDoTempoFrequenciasVinculoService.Fonte.SESSAO_GRUPO,p.getId()));
         }).sorted(Comparator.comparing(Participacao::data,Comparator.nullsLast(Comparator.naturalOrder()))
                 .thenComparing(Participacao::hora,Comparator.nullsLast(Comparator.naturalOrder()))
                 .thenComparing(Participacao::sessao)).toList();
@@ -182,6 +185,7 @@ public class ConsultasClinicasLocaisEnsaioService {
                 if(!corrigida) autorizacao.validarHistoricoLocal(h);
                 Integer numero=null;
                 boolean desconsiderado=false;
+                boolean emRevisaoObito=false;
                 if (h.getAgendamento()!=null) {
                     var a=reservas.get(h.getAgendamento().getId());
                     if (a==null) { revisar=true; continue; }
@@ -193,6 +197,7 @@ public class ConsultasClinicasLocaisEnsaioService {
                         if (f==null || coerente==null || !h.getId().equals(coerente.getId())
                                 || !Objects.equals(f.ocorridoEm(),h.getOcorridoEm())) { revisar=true; continue; }
                         desconsiderado=ev.desconsiderado(chave.fonte(),chave.id());
+                        emRevisaoObito=ev.emRevisaoObito(chave.fonte(),chave.id());
                         numero=desconsiderado?null:numeros.get(chave);
                     }
                 } else if (h.getSessaoGrupo()!=null) {
@@ -206,12 +211,13 @@ public class ConsultasClinicasLocaisEnsaioService {
                     if (coerente==null || !h.getId().equals(coerente.getId())
                             || !Objects.equals(f.ocorridoEm(),h.getOcorridoEm())) { revisar=true; continue; }
                     desconsiderado=ev.desconsiderado(chave.fonte(),chave.id());
+                        emRevisaoObito=ev.emRevisaoObito(chave.fonte(),chave.id());
                         numero=desconsiderado?null:numeros.get(chave);
                 } else if (!AvaliacaoProvenienciaClinica.acaoLocalSemFonteRegistrada(h)) { revisar=true; continue; }
                 eventos.add(new Evento(h.getId(),h.getTipo(),h.getSituacaoAtendimento(),h.getOcorridoEm(),h.getDescricao(),
                         h.getAgendamento()==null?null:h.getAgendamento().getId(),
                         h.getSessaoGrupo()==null?null:h.getSessaoGrupo().getId(),
-                        h.getProfissional()==null?null:h.getProfissional().getNome(),v.getUnidadeChave(),numero,desconsiderado,corrigida));
+                        h.getProfissional()==null?null:h.getProfissional().getNome(),v.getUnidadeChave(),numero,desconsiderado,corrigida,emRevisaoObito));
             } catch (ResourceNotFoundException | ConflictException incoerente) {
                 revisar=true;
             }
@@ -222,7 +228,8 @@ public class ConsultasClinicasLocaisEnsaioService {
                 .filter(chave->chave.fonte()==LinhaDoTempoFrequenciasVinculoService.Fonte.ATENDIMENTO_INDIVIDUAL)
                 .map(ProjecaoResolucaoFrequencia.Chave::id).sorted().toList();
         return new Prontuario(l.item(),agenda,grupos,List.copyOf(eventos),
-                ev.resolucaoInconclusiva()?null:presentes,ev.resolucaoInconclusiva()?null:fatos.size()-presentes,
+                ev.resolucaoInconclusiva() || !ev.emRevisaoObito().isEmpty() ? null : presentes,
+                ev.resolucaoInconclusiva() || !ev.emRevisaoObito().isEmpty() ? null : fatos.size()-presentes,
                 revisar,desconsiderados);
     }
 
@@ -234,7 +241,9 @@ public class ConsultasClinicasLocaisEnsaioService {
         if(faltas.isEmpty()) return 0L;
         for(var l:lerUnidade()) {
             var ev=l.calculo().evidencias();
-            if(ev.resolucaoInconclusiva() && ev.agendaBruta().stream().anyMatch(a->faltas.contains(a.getId())))
+            if((ev.resolucaoInconclusiva() && ev.agendaBruta().stream().anyMatch(a->faltas.contains(a.getId())))
+                    || ev.emRevisaoObito().stream().anyMatch(c -> c.fonte()==LinhaDoTempoFrequenciasVinculoService.Fonte.ATENDIMENTO_INDIVIDUAL
+                    && faltas.contains(c.id())))
                 return null;
             for(var chave:ev.desconsiderados())
                 if(chave.fonte()==LinhaDoTempoFrequenciasVinculoService.Fonte.ATENDIMENTO_INDIVIDUAL)
@@ -286,9 +295,10 @@ public class ConsultasClinicasLocaisEnsaioService {
         var indicadores=new Indicadores(status,c.tipo().valor().orElse(null),c.faltas().valor().orElse(null),
                 c.ultimaPresenca().valor().orElse(null),c.ultimaPresenca().conclusiva(),
                 c.risco().valor().orElse(null),status==null?null:c.visita().valor().orElse(null),
-                v.getIndicadoresPendentes(),!motivos.isEmpty(),Set.copyOf(motivos));
+                c.pendencia().valor().orElse(null),!motivos.isEmpty(),Set.copyOf(motivos));
         var p=v.getPaciente();
         return new Leitura(v,c,new Item(p.getIdPublico(),v.getIdPublico(),v.getVersion(),p.getVersion(),v.getUnidadeChave(),
-                p.getNome(),p.getCpf(),p.getCns(),p.getDataNascimento(),indicadores));
+                p.getNome(),p.getCpf(),p.getCns(),p.getDataNascimento(),indicadores,
+                ChaveUnidadeAssistencial.nome(v.getUnidadeAtuacao(), v.getUsfAtuacao())));
     }
 }

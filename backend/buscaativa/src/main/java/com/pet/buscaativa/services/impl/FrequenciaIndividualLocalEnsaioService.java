@@ -64,6 +64,7 @@ public class FrequenciaIndividualLocalEnsaioService {
     private final EscopoUnidadeService escopo;
     private final EntityManager em;
     private final Clock clock;
+    private final EstadoObitoGlobal obitos;
 
     public record Resultado(Long atendimento, Integer versaoFato,
             PersistenciaIndicadoresVinculoEnsaioService.Resultado indicadores) {}
@@ -118,6 +119,9 @@ public class FrequenciaIndividualLocalEnsaioService {
             }
         }
         boolean correcao = operacao == Operacao.CORRIGIR;
+        if (antes == NAO_REGISTRADA && !obitos.permiteNovaFrequencia(fato.getPaciente(),
+                fato.getDataAgendamento(), fato.getHoraAtendimento()))
+            throw new ConflictException("Frequência incompatível com o registro de óbito.");
         boolean regularizacao = operacao == Operacao.REGULARIZAR;
         if (regularizacao) {
             if (!cancelado || antes != NAO_REGISTRADA || agenda.existsByAgendamentoOriginal_Id(id)
@@ -213,6 +217,7 @@ public class FrequenciaIndividualLocalEnsaioService {
                 || agenda.existsByAgendamentoOriginal_Id(id) || correcoes.existsByAgendamento_Id(id)
                 || regularizacoes.countByAgendamento_IdAndTipoRegularizacao(id, "REGISTRO_FATO_ASSISTENCIAL") != 0)
             throw new ConflictException("Recuperação exige cancelamento sem frequência anterior.");
+        obitos.exigirSemObito(local.getPaciente());
         if (local.getStatusPaciente() != StatusPaciente.ATIVO || !indicadores.evidencia(local).comprovada())
             throw new ConflictException("Recuperação exige acompanhamento ativo comprovado.");
         temporal.validarRecuperacao(fato);
@@ -269,6 +274,7 @@ public class FrequenciaIndividualLocalEnsaioService {
         if (data.isBefore(LocalDate.now(clock)))
             throw new ValidationException("Não é permitido criar agendamento em data passada.");
         var antes = original.getSituacaoAtendimento();
+        obitos.exigirSemObito(local.getPaciente());
         if (!indicadores.evidencia(local).comprovada() || local.getStatusPaciente() != StatusPaciente.ATIVO || local.getTipoAcompanhamento() == null
                 || local.getTipoAcompanhamento() == TipoAcompanhamento.GRUPO_TERAPEUTICO
                 || original.getSituacaoReserva() != SituacaoReserva.AGENDADA

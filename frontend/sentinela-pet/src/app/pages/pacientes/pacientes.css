@@ -3,11 +3,6 @@
     color: #102033
 }
 
-.page {
-    padding: 30px;
-    max-width: 1280px;
-    margin: auto
-}
 
 .page-head {
     display: flex;
@@ -334,9 +329,6 @@ table {
         table-layout: auto
     }
 
-    .page {
-        padding: 18px
-    }
 
     .page-head {
         align-items: flex-start;
@@ -388,3 +380,5 @@ table {
         gap: 15px
     }
 }
+
+.person .obito-lista { color: #78350f; font-weight: 750; }

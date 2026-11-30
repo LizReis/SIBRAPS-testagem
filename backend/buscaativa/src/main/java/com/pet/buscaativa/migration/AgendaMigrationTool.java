@@ -82,6 +82,11 @@ public final class AgendaMigrationTool {
         return migrar(source, "32");
     }
 
+    public static MigrateResult migrarObitoGlobal(DataSource source) throws java.sql.SQLException {
+        DesignacaoSessaoSchemaGuard.verificar(source);
+        return migrar(source, "33");
+    }
+
     private static MigrateResult migrar(DataSource source, String destino) throws java.sql.SQLException {
         try (var connection = source.getConnection()) {
             if (!"H2".equals(connection.getMetaData().getDatabaseProductName())
@@ -104,7 +109,10 @@ public final class AgendaMigrationTool {
         if (!destino.equals("16")) {
             var atual = flyway.info().current();
             var versao = atual == null ? "" : atual.getVersion().getVersion();
-            if (destino.equals("32") || destino.equals("31")) {
+            if (destino.equals("33")) {
+                if (!java.util.Set.of("32", "33").contains(versao))
+                    throw new IllegalStateException("V33 requer V32 concluída.");
+            } else if (destino.equals("32") || destino.equals("31")) {
                 if (destino.equals("32")) {
                     if (!java.util.Set.of("31", "32").contains(versao))
                         throw new IllegalStateException("V32 requer V31 concluída.");
@@ -346,6 +354,7 @@ public final class AgendaMigrationTool {
             case "--reabertura-origem" -> migrarReaberturaOrigem(source);
             case "--evidencia-origem" -> migrarEvidenciaOrigem(source);
             case "--designacao-sessao" -> migrarDesignacaoSessao(source);
+            case "--obito-global" -> migrarObitoGlobal(source);
             default -> throw new IllegalArgumentException("Argumento desconhecido.");
         };
         System.out.println("Migrações de agenda executadas: " + result.migrationsExecuted);

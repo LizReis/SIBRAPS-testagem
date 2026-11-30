@@ -46,7 +46,7 @@ public final class ValidacaoManualOperacional {
         var banco = LegacyMigrationFixture.esquemaLegado(pasta.resolve("validacao"));
         AgendaMigrationTool.migrar(banco);
         AgendaMigrationTool.migrarIdentidade(banco);
-        LegacyMigrationFixture.migrarDaV17AteV32(banco);
+        LegacyMigrationFixture.migrarDaV17AteV33(banco);
 
         System.setProperty("spring.devtools.restart.enabled", "false");
         var builder = new SpringApplicationBuilder(BuscaativaApplication.class);

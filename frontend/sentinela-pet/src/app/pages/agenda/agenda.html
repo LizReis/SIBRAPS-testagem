@@ -1,5 +1,5 @@
 
-<main class="agenda-page">
+<main class="sibraps-page agenda-page">
   <section class="page-header">
     <div class="page-title">
       <h1>Agenda do Dia</h1>
@@ -193,5 +193,7 @@
 
 <ng-template #situacaoCanonica let-agendamento>
   <span class="badge badge-status"><i class="status-swatch" aria-hidden="true" [ngClass]="classesReserva(agendamento.situacaoReserva)"></i>Reserva: {{ rotuloReserva(agendamento.situacaoReserva) }}</span>
+  <small *ngIf="agendamento.motivoCancelamento">{{ agendamento.motivoCancelamento }}</small>
+  <small *ngIf="agendamento.frequenciaEmRevisaoObito">Frequência em revisão por óbito</small>
   <span class="badge badge-status"><i class="status-swatch" aria-hidden="true" [ngClass]="classesFrequencia(agendamento.frequenciaAssistencial)"></i>Frequência: {{ rotuloFrequencia(agendamento.frequenciaAssistencial) }}</span>
 </ng-template>

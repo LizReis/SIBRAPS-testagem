@@ -3,10 +3,8 @@
 }
 
 .container {
-  width: 100%;
-  max-width: 1400px;
-  margin: auto;
-  padding: 28px;
+
+
   color: #0b1d3a;
 }
 .back-link {
@@ -233,9 +231,7 @@
 }
 
 @media (max-width: 600px) {
-  .container {
-    padding: 18px;
-  }
+
   .profile {
     align-items: flex-start;
   }

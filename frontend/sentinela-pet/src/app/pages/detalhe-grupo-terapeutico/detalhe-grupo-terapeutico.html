@@ -1,4 +1,4 @@
-<main class="detail-page">
+<main class="sibraps-page detail-page">
   <a class="back" routerLink="/grupos-terapeuticos"><i class="bi bi-arrow-left" aria-hidden="true"></i> Voltar para Grupos Terapêuticos</a>
   @if (carregando) { <div class="state">Carregando grupo terapêutico...</div> }
   @if (erro && !confirmandoCorrecao && !participanteParaRemover && !novaSessaoAberta) { <div class="message error" role="alert">{{ erro }} <button type="button" (click)="carregar()">Atualizar dados</button></div> }
@@ -101,11 +101,14 @@
             <div class="person">
               <span class="avatar">{{ iniciais(p.nomePaciente) }}</span>
               <span><strong>{{ p.nomePaciente }}</strong><small>{{ labelFrequencia(p) }}</small>
+                @if (p.frequenciaEmRevisaoObito) { <small>Frequência em revisão por óbito</small> }
+                @if (p.frequenciaDesconsideradaObito) { <small>Contribuição desconsiderada em revisão de óbito</small> }
+                @if (p.encerradaPorObito) { <small>Participação encerrada por óbito</small> }
                 @if ((podeGravarProvisoria || editandoFrequencia) && temRascunho(p)) {
                   <small>Rascunho: {{ frequencias[p.pacienteId] === 'PRESENTE' ? 'Presente' : 'Faltou' }}</small>
                 }
               </span>
-              @if (podeGravarProvisoria || (editandoFrequencia && podeCorrigirSessao && p.statusPresenca && p.statusPresenca !== 'NAO_REGISTRADA')) {
+              @if (!p.encerradaPorObito && (podeGravarProvisoria || (editandoFrequencia && podeCorrigirSessao && p.statusPresenca && p.statusPresenca !== 'NAO_REGISTRADA'))) {
                 <div class="frequency-buttons">
                   <button type="button" [disabled]="salvando || sessaoDesatualizada" [class.chosen]="frequencias[p.pacienteId]==='PRESENTE'" (click)="frequencias[p.pacienteId]='PRESENTE'">Presente</button>
                   <button type="button" [disabled]="salvando || sessaoDesatualizada" [class.absent]="frequencias[p.pacienteId]==='FALTOU'" (click)="frequencias[p.pacienteId]='FALTOU'">Faltou</button>

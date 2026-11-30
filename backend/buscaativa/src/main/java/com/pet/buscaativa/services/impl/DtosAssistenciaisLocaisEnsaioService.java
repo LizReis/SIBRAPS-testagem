@@ -38,6 +38,7 @@ public class DtosAssistenciaisLocaisEnsaioService {
     private final AgendamentoServiceImpl oferta;
     private final UsuarioRepository usuarios;
     private final Clock clock;
+    private final EstadoObitoGlobal obitos;
 
     @Transactional(readOnly=true,isolation=Isolation.SERIALIZABLE)
     public AgendamentoDTO atendimento(Long id) {
@@ -52,7 +53,11 @@ public class DtosAssistenciaisLocaisEnsaioService {
                 a.getPaciente().getIdPublico(),a.getPaciente().getNome(),v.getTipoAcompanhamento(),
                 a.getDataAgendamento(),a.getTurnoAgendamento(),a.getHoraAtendimento(),a.getSituacaoAtendimento(),
                 a.getAgendamentoOriginal()==null?null:a.getAgendamentoOriginal().getId(),a.getVersion(),
-                a.getSituacaoReserva(),a.getFrequenciaAssistencial(),a.isMigracaoPendente(),a.getMotivoMigracaoPendente(),a.getOcupaVaga());
+                a.getSituacaoReserva(),a.getFrequenciaAssistencial(),a.isMigracaoPendente(),a.getMotivoMigracaoPendente(),a.getOcupaVaga(),
+                a.getSituacaoReserva()==SituacaoReserva.CANCELADA && obitos.reservaCanceladaPorObito(a.getId())
+                        ? "Óbito do paciente" : null,
+                obitos.revisoesEfetivas(v).stream().anyMatch(r -> r.fonte().equals("ATENDIMENTO_INDIVIDUAL")
+                        && r.registro().equals(a.getId()) && r.situacao().equals("PENDENTE")));
     }
 
     @Transactional(readOnly=true,isolation=Isolation.SERIALIZABLE)
@@ -70,7 +75,14 @@ public class DtosAssistenciaisLocaisEnsaioService {
             autorizacao.validarSessaoLocal(s,p.getPaciente());
             var v = autorizacao.exigirVinculoLocal(p.getPaciente().getIdPublico());
             if (!ProjecaoClinicaVinculoService.chaveCanonica(v)) throw new ResourceNotFoundException("Sessão não encontrada.");
-            return new ParticipanteSessaoDTO(p.getPaciente().getIdPublico(),p.getPaciente().getNome(),p.getStatusPresenca());
+            var revisoes = obitos.revisoesEfetivas(v).stream()
+                    .filter(r -> r.fonte().equals("SESSAO_GRUPO") && r.registro().equals(p.getId())).toList();
+            boolean pendente = revisoes.stream().anyMatch(r -> r.situacao().equals("PENDENTE"));
+            boolean desconsiderada = revisoes.stream().anyMatch(r -> r.situacao().equals("DESCONSIDERADA"));
+            boolean encerrada = obitos.participacaoEncerrada(p.getId()) || s.getStatus()==StatusSessaoGrupo.AGENDADA
+                    && !obitos.permiteNovaFrequencia(p.getPaciente(),s.getDataSessao(),s.getHorario());
+            return new ParticipanteSessaoDTO(p.getPaciente().getIdPublico(),p.getPaciente().getNome(),
+                    p.getStatusPresenca(),pendente,desconsiderada,encerrada);
         }).toList();
         var status = switch (s.getStatus()) {
             case REALIZADA -> StatusExibicaoSessaoGrupo.REALIZADO;
@@ -78,7 +90,7 @@ public class DtosAssistenciaisLocaisEnsaioService {
             case AGENDADA -> guardas.sessaoAindaNaoIniciou(s)?StatusExibicaoSessaoGrupo.AGENDADO:StatusExibicaoSessaoGrupo.EM_ANDAMENTO;
         };
         int presencas = s.getStatus() == StatusSessaoGrupo.REALIZADA
-                ? (int) ps.stream().filter(p -> p.statusPresenca() == StatusPresencaGrupo.PRESENTE).count()
+                ? (int) ps.stream().filter(p -> frequenciaConsiderada(p) && p.statusPresenca() == StatusPresencaGrupo.PRESENTE).count()
                 : 0;
         return new SessaoGrupoDTO(s.getId(),s.getGrupo().getId(),s.getGrupo().getTema(),s.getGrupo().getCoordenador().getNome(),
                 s.getDataSessao(),s.getHorario(),s.getStatus(),status,s.getMotivoCancelamento(),ps,ps.size(),presencas,s.getVersion(),
@@ -113,6 +125,7 @@ public class DtosAssistenciaisLocaisEnsaioService {
         if (contexto.perfil() == TipoUsuario.PROFISSIONAL)
             throw new org.springframework.security.access.AccessDeniedException("Perfil sem permissão para remarcar.");
         var a = atendimento(id);
+        obitos.exigirSemObito(autorizacao.exigirVinculoLocal(a.pacienteId()).getPaciente());
         if (a.tipoAcompanhamento() == null || a.tipoAcompanhamento() == TipoAcompanhamento.GRUPO_TERAPEUTICO)
             throw new ConflictException("Modalidade individual não confirmada.");
         var profissional = exigirProfissional(a.usuarioId(), contexto.unidade());
@@ -181,15 +194,20 @@ public class DtosAssistenciaisLocaisEnsaioService {
                 .collect(Collectors.groupingBy(p -> p.pessoa().pacienteId())).values().stream().map(participacoes -> {
                     var pessoa = participacoes.getFirst().pessoa();
                     var finais = participacoes.stream().filter(p -> p.sessao().status() == StatusSessaoGrupo.REALIZADA
-                            && AvaliacaoProvenienciaClinica.frequenciaRegistrada(p.pessoa().statusPresenca())).toList();
+                            && frequenciaConsiderada(p.pessoa())).toList();
                     long presencas = finais.stream().filter(p -> p.pessoa().statusPresenca() == StatusPresencaGrupo.PRESENTE).count();
                     var desde = participacoes.stream().map(p -> p.sessao().dataSessao()).min(Comparator.naturalOrder()).orElseThrow();
-                    boolean futura = participacoes.stream().map(Participacao::sessao)
+                    boolean futura = participacoes.stream().filter(p -> !p.pessoa().encerradaPorObito()).map(Participacao::sessao)
                             .anyMatch(s -> s.status() == StatusSessaoGrupo.AGENDADA
                                     && LocalDateTime.of(s.dataSessao(), s.horario()).isAfter(agora));
                     return new ParticipanteGrupoDTO(pessoa.pacienteId(), pessoa.nomePaciente(), desde, finais.size(),
                             presencas, finais.size() - presencas, finais.isEmpty() ? null : presencas * 100.0 / finais.size(), futura);
                 }).sorted(Comparator.comparing(ParticipanteGrupoDTO::nomePaciente)).toList();
+    }
+
+    private static boolean frequenciaConsiderada(ParticipanteSessaoDTO p) {
+        return AvaliacaoProvenienciaClinica.frequenciaRegistrada(p.statusPresenca())
+                && !p.frequenciaEmRevisaoObito() && !p.frequenciaDesconsideradaObito() && !p.encerradaPorObito();
     }
 
     private GrupoTerapeutico exigirGrupo(Long id) {

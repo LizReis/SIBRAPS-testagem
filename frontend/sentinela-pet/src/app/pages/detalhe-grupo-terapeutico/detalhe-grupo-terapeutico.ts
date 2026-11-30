@@ -165,7 +165,7 @@ export class DetalheGrupoTerapeutico implements OnInit {
 
   private iniciarRascunho(sessao: SessaoGrupoPayload): void {
     this.frequencias = Object.fromEntries(sessao.participantes
-      .filter(p => p.statusPresenca === 'PRESENTE' || p.statusPresenca === 'FALTOU')
+      .filter(p => !p.encerradaPorObito && (p.statusPresenca === 'PRESENTE' || p.statusPresenca === 'FALTOU'))
       .map(p => [p.pacienteId, p.statusPresenca!]));
   }
 
@@ -362,7 +362,7 @@ export class DetalheGrupoTerapeutico implements OnInit {
     const ocorreu = this.opcaoOcorrencia === 'ocorreu';
     if (!sessao || this.salvando || this.sessaoDesatualizada
         || !(ocorreu ? this.podeConfirmarRealizacao : this.podeCancelarSessao)) return;
-    const frequencias = ocorreu ? sessao.participantes.flatMap(p => {
+    const frequencias = ocorreu ? sessao.participantes.filter(p => !p.encerradaPorObito).flatMap(p => {
       const statusPresenca = this.frequencias[p.pacienteId];
       return statusPresenca ? [{ pacienteId: p.pacienteId, statusPresenca }] : [];
     }) : [];

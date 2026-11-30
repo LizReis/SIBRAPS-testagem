@@ -1,4 +1,5 @@
 import { opcoesInativacaoVinculo, rotuloSituacaoVinculo } from '../../shared/situacao-vinculo';
+import { RegistroObito } from './registro-obito';
 import { UiDialog } from '../../shared/ui-dialog';
 import { interpretarErroHttp } from '../../services/erro-http';
 import {
@@ -9,6 +10,7 @@ import {
     DestroyRef,
     Component,
     HostListener,
+    ViewChild,
     OnInit
 } from '@angular/core';
 import {
@@ -36,7 +38,7 @@ import { podeCriarAgendamento, podeEditarPaciente } from '../../auth/permissoes'
 @Component({
     selector: 'app-detalhe-paciente',
     standalone: true,
-    imports: [CommonModule, FormsModule, RouterLink, UiDialog],
+    imports: [CommonModule, FormsModule, RouterLink, UiDialog, RegistroObito],
     templateUrl: './detalhe-paciente.html',
     styleUrls: ['./detalhe-paciente.css', '../../shared/ui-dialog.css']
 })
@@ -57,7 +59,9 @@ export class DetalhePaciente implements OnInit {
     motivoReativacao = '';
     motivoInativacao = '';
     descricaoInativacao = '';
-    readonly opcoesInativacao = opcoesInativacaoVinculo;
+    readonly opcoesInativacao = [...opcoesInativacaoVinculo, { valor: 'OBITO', rotulo: 'Óbito' }];
+    @ViewChild(RegistroObito) private registroObito?: RegistroObito;
+    private gatilhoEncerramento: EventTarget | null = null;
     readonly rotuloSituacaoVinculo = rotuloSituacaoVinculo;
     private readonly cdr = inject(ChangeDetectorRef);
     private readonly destroy = inject(DestroyRef);
@@ -153,7 +157,27 @@ export class DetalhePaciente implements OnInit {
         const d = (v || '').replace(/\D/g, '');
         return t === 'cpf' ? `•••.${d.slice(3, 6)}.${d.slice(6, 9)}-••` : `•••••••••${d.slice(-6)}`
     }
+    abrirEncerramento(evento: MouseEvent): void {
+        this.erroModal = this.motivo = this.descricao = '';
+        this.gatilhoEncerramento = evento.currentTarget;
+        this.modal = 'encerrar';
+    }
+
+    private abrirRegistroObito(gatilho: EventTarget | null): void {
+        this.modal = this.acaoAdministrativa = '';
+        this.registroObito?.abrir('registrar', gatilho);
+    }
+
+    obitoAtualizado(mensagem: string): void {
+        this.sucesso = mensagem;
+        this.carregar();
+    }
+
     encerrar() {
+        if (contratoExperimental && this.motivo === 'OBITO' && this.podeGerenciar && this.ativo && !this.salvando) {
+            this.abrirRegistroObito(this.gatilhoEncerramento);
+            return;
+        }
         if (this.salvando || this.carregando || this.vinculoDesatualizado || !this.podeGerenciar || !this.ativo
             || !this.motivo || this.motivo === 'OUTRO' && !this.descricao.trim()) return;
         this.erroModal = '';
@@ -209,9 +233,13 @@ export class DetalhePaciente implements OnInit {
         const acao = this.acaoAdministrativa;
         const local = this.p?.local;
         if (!acao || !local || this.salvando || this.carregando || this.vinculoDesatualizado || !this.podeAdministrar
-            || (acao === 'reativar' ? !this.p?.statusPaciente || this.ativo : !this.ativo)) return;
+            || (acao === 'reativar' ? !this.p?.statusPaciente || this.ativo || this.p.statusPaciente === 'OBITO' : !this.ativo)) return;
         if ((acao === 'configurar' && (!this.modalidade || !this.referenciasDisponiveis || this.referencia === undefined)) || (acao === 'reativar' && !this.motivoReativacao.trim())) return;
         if (acao === 'inativar' && !this.motivoInativacaoValido) return;
+        if (acao === 'inativar' && this.motivoInativacao === 'OBITO') {
+            this.abrirRegistroObito(this.gatilhoAcaoAdministrativa);
+            return;
+        }
         const comando = acao === 'configurar'
             ? this.service.configurarAcompanhamento(this.id, this.modalidade, this.referencia ?? null, local)
             : acao === 'reativar'

@@ -40,6 +40,7 @@ public class SerieGruposLocaisEnsaioService {
     private final EvidenciaStatusVinculo evidencia;
     private final EntityManager em;
     private final Clock clock;
+    private final EstadoObitoGlobal obitos;
     private final HistoricoFrequenciaLocalEnsaio historico;
     private final HistoricoPacienteRepository historicos;
     private final PersistenciaIndicadoresVinculoEnsaioService indicadores;
@@ -380,6 +381,7 @@ public class SerieGruposLocaisEnsaioService {
     }
 
     private void exigirAtivo(VinculoAssistencial local) {
+        obitos.exigirSemObito(local.getPaciente());
         if (!evidencia.analisar(local).comprovada() || local.getStatusPaciente()!=StatusPaciente.ATIVO)
             throw new ConflictException("Acompanhamento local ativo não comprovado.");
     }

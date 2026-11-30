@@ -274,7 +274,7 @@ public class EscopoUnidadeService {
     public UnidadePainelDTO unidadePainel() {
         Usuario usuario = usuarioComUnidade();
         return usuario.getUnidadeAtuacao() == UnidadeAtuacao.USF
-                ? new UnidadePainelDTO("USF:" + usuario.getUsfAtuacao().getCnes(), usuario.getUsfAtuacao().getNomeUsf())
-                : new UnidadePainelDTO("CAPS:" + usuario.getUnidadeAtuacao().name(), usuario.getUnidadeAtuacao().name().replace('_', ' '));
+                ? new UnidadePainelDTO("USF:" + usuario.getUsfAtuacao().getCnes(), ChaveUnidadeAssistencial.nome(usuario.getUnidadeAtuacao(), usuario.getUsfAtuacao()))
+                : new UnidadePainelDTO("CAPS:" + usuario.getUnidadeAtuacao().name(), ChaveUnidadeAssistencial.nome(usuario.getUnidadeAtuacao(), null));
     }
 }

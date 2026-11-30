@@ -34,6 +34,8 @@ export interface AgendamentoDTO {
   frequenciaAssistencial?: FrequenciaAssistencial | null;
   situacaoReserva?: SituacaoReserva | null;
   migracaoPendente?: boolean;
+  motivoCancelamento?: string | null;
+  frequenciaEmRevisaoObito?: boolean;
 }
 
 export interface NovoAgendamentoPayload {

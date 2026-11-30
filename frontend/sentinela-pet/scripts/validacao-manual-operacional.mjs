@@ -359,7 +359,7 @@ try {
     const confirmar = modal.getByRole('button', { name: 'Confirmar inativação' });
     assert(await confirmar.isDisabled());
     assert.deepEqual(await motivo.locator('option').evaluateAll(opcoes => opcoes.map(o => o.value)),
-      ['', 'INATIVO', 'ALTA_TERAPEUTICA', 'TRANSFERENCIA_OUTRA_UNIDADE', 'ABANDONO_TRATAMENTO', 'OUTRO']);
+      ['', 'INATIVO', 'ALTA_TERAPEUTICA', 'TRANSFERENCIA_OUTRA_UNIDADE', 'ABANDONO_TRATAMENTO', 'OUTRO', 'OBITO']);
     await motivo.selectOption('OUTRO');
     assert(await confirmar.isDisabled());
     await modal.getByLabel('Descreva o motivo').fill('  ');
@@ -391,6 +391,132 @@ try {
     await p.getByText('Inativo', { exact: true }).waitFor();
     await p.goto(base + detalhe + '/historico');
     await p.getByText(/Motivo: Inativação administrativa/).waitFor();
+  });
+
+  await fase('solicitação profissional, aprovação, sininho em outra unidade e correção de óbito', async () => {
+    const a = admin.page;
+    const p = profissional.page;
+    const r = recepcao.page;
+    const paciente = '/pacientes/detalhes/' + cadastro.paciente;
+    const vinculo = '/api/pacientes/' + cadastro.paciente + '/vinculos/' + cadastro.vinculo;
+    await a.goto(base + paciente + '?vinculo=' + cadastro.vinculo);
+    await a.getByRole('button', { name: 'Reativar vínculo' }).click();
+    const reativar = a.getByRole('dialog', { name: 'Reativar vínculo' });
+    await reativar.getByLabel('Motivo da reativação').fill('Retomada sintética para testar o registro de óbito.');
+    await Promise.all([resposta(a, 'PATCH', vinculo + '/reativar', 200), reativar.getByRole('button', { name: 'Confirmar' }).click()]);
+
+    await p.setViewportSize({ width: 390, height: 820 });
+    await p.goto(base + paciente);
+    await p.getByRole('button', { name: 'Encerrar acompanhamento' }).click();
+    const encerramento = p.getByRole('dialog', { name: 'Encerrar acompanhamento' });
+    await encerramento.getByLabel('Motivo do encerramento').selectOption('OBITO');
+    await encerramento.getByRole('button', { name: 'Continuar para registro de óbito' }).click();
+    const solicitacao = p.getByRole('dialog', { name: 'Solicitar registro de óbito' });
+    const enviar = solicitacao.getByRole('button', { name: 'Enviar solicitação' });
+    await p.waitForFunction(() => document.activeElement?.getAttribute('name') === 'dataObito');
+    assert(await enviar.isDisabled());
+    await solicitacao.getByLabel('Data exata desconhecida').check();
+    await p.waitForFunction(() => document.querySelector('dialog input[name="dataObito"]')?.disabled === true);
+    await solicitacao.getByLabel('Fonte da informação').selectOption('OUTRA');
+    await solicitacao.getByLabel('Justificativa').fill('Solicitação sintética de registro de óbito.');
+    await solicitacao.getByLabel('Estou ciente dos efeitos de uma eventual confirmação.').check();
+    await solicitacao.getByLabel('Descreva a fonte').waitFor();
+    assert(await enviar.isDisabled());
+    await solicitacao.getByLabel('Descreva a fonte').fill('Informação sintética para validação.');
+    await solicitacao.screenshot({ path: resolve(output, 'solicitacao-obito-390.png'), animations: 'disabled' });
+    await Promise.all([resposta(p, 'POST', vinculo + '/obito', 201), enviar.click()]);
+    await p.locator('.feedback-toast').filter({ hasText: 'Solicitação enviada à administração da unidade.' }).waitFor();
+    assert.equal((await admin.consulta('/api/pacientes/' + cadastro.paciente + '/detalhe')).paciente.indicadores.statusPaciente, 'ATIVO');
+
+    await a.setViewportSize({ width: 1280, height: 800 });
+    await a.locator('.notification-button').click();
+    const caixa = a.getByRole('region', { name: 'Notificações' });
+    await caixa.getByText('Solicitação de registro de óbito', { exact: true }).waitFor();
+    await caixa.getByRole('link', { name: 'Ver solicitações' }).click();
+    const fila = a.getByRole('region', { name: 'Registro de óbito' });
+    await fila.locator('summary').filter({ hasText: nome }).click();
+    await fila.getByRole('button', { name: 'Aprovar', exact: true }).click();
+    const aprovar = a.getByRole('dialog', { name: 'Aprovar registro de óbito' });
+    await aprovar.getByLabel('Justificativa').fill('Aprovação sintética e justificada.');
+    const confirmar = aprovar.getByRole('button', { name: 'Confirmar decisão' });
+    assert(await confirmar.isDisabled());
+    await aprovar.getByLabel('Confirmo os efeitos em todas as unidades vinculadas.').check();
+    const pedidos = await admin.consulta('/api/pendencias/obito/solicitacoes');
+    await Promise.all([resposta(a, 'POST', vinculo + '/obito/solicitacoes/' + pedidos[0].id + '/decisao', 200), confirmar.click()]);
+    await fila.getByText('Decisão registrada.', { exact: true }).waitFor();
+
+    await r.setViewportSize({ width: 390, height: 844 });
+    await r.goto(base + paciente);
+    await r.getByText('Óbito confirmado no cadastro único', { exact: true }).waitFor();
+    await r.getByText('Data exata desconhecida', { exact: true }).waitFor();
+    assert.equal(await r.getByRole('button', { name: /Registrar óbito|Corrigir registro de óbito|Reativar vínculo/ }).count(), 0);
+    await r.locator('.notification-button').click();
+    const painel = r.getByRole('region', { name: 'Notificações' });
+    await painel.getByText('Óbito confirmado no cadastro único', { exact: true }).waitFor();
+    const notificada = (await recepcao.consulta('/api/notificacoes')).itens.find(n => n.tipo === 'CONFIRMADO');
+    assert(notificada && !notificada.lida);
+    await Promise.all([resposta(r, 'PUT', '/api/notificacoes/' + notificada.id + '/leitura', 204),
+      painel.getByRole('button', { name: 'Marcar como lida' }).click()]);
+    await r.waitForFunction(() => !document.querySelector('.notification-badge'));
+    const profissionalNotificado = await profissional.consulta('/api/notificacoes');
+    assert(profissionalNotificado.itens.some(n => n.tipo === 'APROVADO' && !n.lida));
+    await r.locator('.notification-button').press('Escape');
+    assert.equal(await r.locator('.notification-button').getAttribute('aria-expanded'), 'false');
+
+    await a.goto(base + paciente);
+    await a.getByRole('button', { name: 'Corrigir registro de óbito' }).click();
+    const corrigir = a.getByRole('dialog', { name: 'Corrigir registro de óbito' });
+    await corrigir.getByLabel('Justificativa').fill('Correção sintética após verificação administrativa.');
+    await corrigir.getByLabel('Confirmo a correção em todos os vínculos.').check();
+    await corrigir.screenshot({ path: resolve(output, 'correcao-obito-1280.png'), animations: 'disabled' });
+    await Promise.all([resposta(a, 'POST', vinculo + '/obito/correcao', 200),
+      corrigir.getByRole('button', { name: 'Confirmar correção' }).click()]);
+    await a.locator('.feedback-toast').filter({ hasText: 'Correção do registro de óbito concluída.' }).waitFor();
+    await r.reload();
+    await r.getByText('USF sintética B', { exact: true }).waitFor();
+    assert.equal((await admin.consulta('/api/pacientes/' + cadastro.paciente + '/detalhe')).paciente.indicadores.statusPaciente, 'ATIVO');
+    assert((await recepcao.consulta('/api/notificacoes')).itens.some(n => n.tipo === 'CORRIGIDO'));
+  });
+  await fase('alinhamento de páginas internas com menu aberto e fechado', async () => {
+    const p = admin.page;
+    const pessoa = '/pacientes/detalhes/' + cadastro.paciente;
+    const grupoBase = '/grupos-terapeuticos/detalhes/' + grupo.grupo + '/sessao/' + grupo.sessoes[0];
+    const profissionalBase = profissional.me.idPublico;
+    const [reserva] = await admin.consulta('/api/pacientes/' + cadastro.paciente + '/agendamentos');
+    const rotas = ['/inicio', '/painel', '/agenda', '/agenda/configuracoes', '/agenda/novo', '/pacientes', '/pacientes/novo',
+      '/pacientes/editar/' + cadastro.paciente, pessoa, pessoa + '/historico', pessoa + '/agendamentos',
+      pessoa + '/revisoes/' + cadastro.vinculo, pessoa + '/revisoes/' + cadastro.vinculo + '/resolucoes',
+      '/auditoria-correcoes/individual/' + reserva.id, '/auditoria-correcoes/coletiva/' + grupo.sessoes[0], '/profissionais', '/profissionais/novo',
+      '/profissionais/detalhes/' + profissionalBase, '/profissionais/editar/' + profissionalBase,
+      '/grupos-terapeuticos', '/grupos-terapeuticos/novo', '/grupos-terapeuticos/editar/' + grupo.grupo, grupoBase,
+      '/relatorios', '/pendencias-clinicas', '/auditoria'];
+    const checar = () => p.locator('.sibraps-page').evaluate(el => {
+      const shell = el.closest('.content-area');
+      const caixa = shell.getBoundingClientRect();
+      const estilo = getComputedStyle(shell);
+      const pagina = el.getBoundingClientRect();
+      return Math.abs(pagina.left - caixa.left - parseFloat(estilo.paddingLeft)) <= 1
+        && Math.abs(pagina.width - (shell.clientWidth - parseFloat(estilo.paddingLeft) - parseFloat(estilo.paddingRight))) <= 1;
+    });
+    for (const largura of [1280, 390]) {
+      await p.setViewportSize({ width: largura, height: 820 });
+      for (const rota of rotas) {
+        await p.goto(base + rota);
+        await p.locator('.sibraps-page').waitFor();
+        assert(await checar(), rota + ' a ' + largura + ' px');
+        if (rota === '/pacientes')
+          await p.locator('td[data-label="Unidade"]').filter({ hasText: 'USF sintética A' }).first().waitFor();
+      }
+      const menu = p.locator('.menu-button');
+      const inicial = await menu.getAttribute('aria-expanded');
+      await menu.click();
+      await p.waitForFunction(valor => document.querySelector('.menu-button')?.getAttribute('aria-expanded') !== valor, inicial);
+      assert(await checar());
+      if (largura === 390) await p.keyboard.press('Escape');
+      else await menu.click();
+      await p.waitForFunction(valor => document.querySelector('.menu-button')?.getAttribute('aria-expanded') === valor, inicial);
+      assert(await checar());
+    }
   });
 
 } finally {

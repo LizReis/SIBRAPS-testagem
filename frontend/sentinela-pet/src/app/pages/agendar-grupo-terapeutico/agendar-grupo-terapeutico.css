@@ -3,10 +3,6 @@
     color: #102a4c
 }
 
-.schedule-page {
-    max-width: 1400px;
-    margin: auto
-}
 
 .schedule-page>header {
     margin-bottom: 28px
@@ -479,3 +475,5 @@ legend {
         font-size: 26px
     }
 }
+
+.layout { max-inline-size: 78rem; }

@@ -3,11 +3,6 @@
   color: #102033;
 }
 
-.page {
-  max-width: 1280px;
-  margin: auto;
-  padding: 30px;
-}
 
 .patient-head,
 .identity {
@@ -165,9 +160,7 @@ th {
 }
 
 @media (max-width: 650px) {
-  .page {
-    padding: 16px;
-  }
+
 
   .patient-head {
     align-items: flex-start;

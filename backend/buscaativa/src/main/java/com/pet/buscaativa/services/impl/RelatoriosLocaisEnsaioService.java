@@ -128,6 +128,7 @@ public class RelatoriosLocaisEnsaioService {
         if(p.getPaciente()==null || !AvaliacaoProvenienciaClinica.frequenciaRegistrada(p.getStatusPresenca())) return false;
         var l=locais.get(p.getPaciente().getId());
         return l!=null && !l.calculo().evidencias().resolucaoInconclusiva()
+                && !l.calculo().evidencias().emRevisaoObito(LinhaDoTempoFrequenciasVinculoService.Fonte.SESSAO_GRUPO,p.getId())
                 && l.calculo().evidencias().diagnosticoBruto().eventosComOrigemLocal().stream()
                 .anyMatch(f->f.fonte()==LinhaDoTempoFrequenciasVinculoService.Fonte.SESSAO_GRUPO
                         && f.registroId().equals(p.getId()) && f.presente()==(p.getStatusPresenca()==StatusPresencaGrupo.PRESENTE));
