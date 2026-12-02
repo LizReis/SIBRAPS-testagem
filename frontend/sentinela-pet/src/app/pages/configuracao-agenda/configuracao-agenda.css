@@ -14,8 +14,7 @@
 }
 
 .page-heading p,
-.section-header p,
-.modal-card>p {
+.section-header p {
     color: #66738a;
     margin-top: 6px
 }
@@ -297,8 +296,7 @@ table thead {
     margin-bottom: 14px
 }
 
-.error,
-.modal-error {
+.error {
     background: #fff0f1;
     color: #a5162e
 }
@@ -310,52 +308,6 @@ table thead {
 
 .loading {
     background: #edf4ff
-}
-
-.modal-backdrop {
-    position: fixed;
-    inset: 0;
-    background: #091a3675;
-    z-index: 1100;
-    display: grid;
-    place-items: center;
-    padding: 18px
-}
-
-.modal-card {
-    position: relative;
-    width: min(600px, 100%);
-    max-height: 92vh;
-    overflow: auto;
-    background: #fff;
-    border-radius: 14px;
-    padding: 25px
-}
-
-.modal-card h2 {
-    font-size: 21px;
-    font-weight: 750
-}
-
-.modal-close {
-    position: absolute;
-    right: 17px;
-    top: 17px;
-    width: 38px;
-    height: 38px
-}
-
-
-.modal-error {
-    padding: 10px;
-    border-radius: 7px
-}
-
-.modal-card footer {
-    display: flex;
-    justify-content: flex-end;
-    gap: 10px;
-    margin-top: 22px
 }
 
 @media(max-width:1000px) {
@@ -392,13 +344,7 @@ table thead {
     }
 
 
-    .modal-card footer {
-        flex-direction: column-reverse
-    }
 
-    .modal-card footer button {
-        width: 100%
-    }
 }
 .inline-form-card {
     margin-bottom: 22px;

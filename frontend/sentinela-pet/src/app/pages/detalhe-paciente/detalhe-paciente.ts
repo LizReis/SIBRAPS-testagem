@@ -9,7 +9,6 @@ import {
     ChangeDetectorRef,
     DestroyRef,
     Component,
-    HostListener,
     ViewChild,
     OnInit
 } from '@angular/core';
@@ -65,7 +64,7 @@ export class DetalhePaciente implements OnInit {
     descricaoInativacao = '';
     readonly opcoesInativacao = [...opcoesInativacaoVinculo, { valor: 'OBITO', rotulo: 'Óbito' }];
     @ViewChild(RegistroObito) private registroObito?: RegistroObito;
-    private gatilhoEncerramento: EventTarget | null = null;
+    gatilhoModal: HTMLElement | null = null;
     readonly rotuloSituacaoVinculo = rotuloSituacaoVinculo;
     private readonly cdr = inject(ChangeDetectorRef);
     private readonly destroy = inject(DestroyRef);
@@ -176,7 +175,7 @@ export class DetalhePaciente implements OnInit {
     }
     abrirEncerramento(evento: MouseEvent): void {
         this.erroModal = this.motivo = this.descricao = '';
-        this.gatilhoEncerramento = evento.currentTarget;
+        this.gatilhoModal = evento.currentTarget instanceof HTMLElement ? evento.currentTarget : null;
         this.modal = 'encerrar';
     }
 
@@ -192,7 +191,7 @@ export class DetalhePaciente implements OnInit {
 
     encerrar() {
         if (contratoExperimental && this.motivo === 'OBITO' && this.podeGerenciar && this.ativo && !this.salvando) {
-            this.abrirRegistroObito(this.gatilhoEncerramento);
+            this.abrirRegistroObito(this.gatilhoModal);
             return;
         }
         if (this.salvando || this.carregando || this.vinculoDesatualizado || !this.podeGerenciar || !this.ativo
@@ -285,11 +284,12 @@ export class DetalhePaciente implements OnInit {
         });
     }
 
-    abrirBuscaAtiva(): void {
+    abrirBuscaAtiva(evento?: MouseEvent): void {
         if (!this.podeRegistrarBusca) return;
         this.descricao = '';
         this.erroModal = '';
         this.sucesso = '';
+        this.gatilhoModal = evento?.currentTarget instanceof HTMLElement ? evento.currentTarget : null;
         this.modal = 'busca';
     }
     get podeRegistrarBusca(): boolean {
@@ -333,7 +333,7 @@ export class DetalhePaciente implements OnInit {
     abrirHistoricoPaciente() {
         this.router.navigate(['/pacientes/detalhes', this.id, 'historico'], { queryParams: { vinculo: this.p?.local?.vinculo } })
     }
-    @HostListener('document:keydown.escape') escape() {
+    escape() {
         if (this.salvando || this.acaoAdministrativa === 'configurar' || this.acaoAdministrativa === 'inativar') return;
         this.modal = '';
         this.acaoAdministrativa = '';

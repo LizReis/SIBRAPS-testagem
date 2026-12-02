@@ -1,7 +1,8 @@
+import { UiDialog } from '../../shared/ui-dialog';
 import { interpretarErroHttp } from '../../services/erro-http';
 import { CommonModule } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { ChangeDetectorRef, Component, HostListener, OnInit, OnDestroy } from '@angular/core';
+import { ChangeDetectorRef, Component, OnInit, OnDestroy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { catchError, finalize, forkJoin, Observable, of, Subject, Subscription, takeUntil } from 'rxjs';
 
@@ -38,9 +39,9 @@ type DiaSemanaOption = {
 @Component({
   selector: 'app-configuracao-agenda',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [UiDialog, CommonModule, FormsModule],
   templateUrl: './configuracao-agenda.html',
-  styleUrl: './configuracao-agenda.css',
+  styleUrls: ['./configuracao-agenda.css', '../../shared/ui-dialog.css'],
 })
 export class ConfiguracaoAgenda implements OnInit, OnDestroy {
   private readonly destroy$ = new Subject<void>();
@@ -336,13 +337,6 @@ export class ConfiguracaoAgenda implements OnInit, OnDestroy {
     this.erroModal = null;
     this.sucesso = null;
 
-    setTimeout(() => {
-      document
-        .querySelector<HTMLElement>(
-          '.modal-card input:not([readonly]), .modal-card select:not([disabled]), .modal-card button',
-        )
-        ?.focus();
-    });
   }
 
   fecharModal(): void {
@@ -354,42 +348,10 @@ export class ConfiguracaoAgenda implements OnInit, OnDestroy {
     this.erroModal = null;
     this.acaoExclusao = null;
 
-    setTimeout(() => this.elementoOrigem?.focus());
+
   }
 
-  @HostListener('document:keydown.escape')
-  aoEscape(): void {
-    if (this.modal) {
-      this.fecharModal();
-    }
-  }
 
-  prenderFoco(event: KeyboardEvent): void {
-    if (event.key !== 'Tab') {
-      return;
-    }
-
-    const itens = Array.from(
-      document.querySelectorAll<HTMLElement>(
-        '.modal-card button:not([disabled]), .modal-card input:not([disabled]), .modal-card select:not([disabled])',
-      ),
-    );
-
-    if (!itens.length) {
-      return;
-    }
-
-    const primeiro = itens[0];
-    const ultimo = itens[itens.length - 1];
-
-    if (event.shiftKey && document.activeElement === primeiro) {
-      event.preventDefault();
-      ultimo.focus();
-    } else if (!event.shiftKey && document.activeElement === ultimo) {
-      event.preventDefault();
-      primeiro.focus();
-    }
-  }
 
 
   salvarHorario(): void {

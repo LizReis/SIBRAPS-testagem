@@ -537,7 +537,7 @@ try {
     await p.getByRole('button', { name: 'Reativar vínculo', exact: true }).click();
     const reativacao = p.getByRole('dialog', { name: 'Reativar vínculo' });
     await reativacao.getByLabel('Motivo da reativação').fill('Reativação sintética para validar a inativação administrativa.');
-    await Promise.all([resposta(p, 'PATCH', comando + '/reativar', 200), reativacao.getByRole('button', { name: 'Confirmar' }).click()]);
+    await Promise.all([resposta(p, 'PATCH', comando + '/reativar', 200), reativacao.getByRole('button', { name: 'Confirmar reativação' }).click()]);
     await abrir.click();
     await motivo.selectOption('INATIVO');
     const [inativo] = await Promise.all([resposta(p, 'DELETE', comando, 200), confirmar.click()]);
@@ -581,7 +581,7 @@ try {
     await a.getByRole('button', { name: 'Reativar vínculo' }).click();
     const reativar = a.getByRole('dialog', { name: 'Reativar vínculo' });
     await reativar.getByLabel('Motivo da reativação').fill('Retomada sintética para testar o registro de óbito.');
-    await Promise.all([resposta(a, 'PATCH', vinculo + '/reativar', 200), reativar.getByRole('button', { name: 'Confirmar' }).click()]);
+    await Promise.all([resposta(a, 'PATCH', vinculo + '/reativar', 200), reativar.getByRole('button', { name: 'Confirmar reativação' }).click()]);
 
     await p.setViewportSize({ width: 390, height: 820 });
     await p.goto(base + paciente);

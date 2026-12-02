@@ -328,13 +328,13 @@
 
 </main>
 
-<div class="modal-backdrop" *ngIf="modal === 'confirmacao'"
+<dialog *ngIf="modal === 'confirmacao'" [appDialog]="elementoOrigem" class="ui-dialog"
+  aria-labelledby="modal-title" aria-describedby="modal-description" [attr.aria-busy]="salvandoExclusao"
+  (cancel)="$event.preventDefault(); fecharModal()"
   (mousedown)="$event.target === $event.currentTarget && fecharModal()">
-  <section class="modal-card" role="dialog" aria-modal="true" aria-labelledby="modal-title"
-    (keydown)="prenderFoco($event)">
-    <button type="button" class="modal-close" aria-label="Fechar modal" (click)="fecharModal()">
-      <span class="material-symbols-outlined">close</span>
-    </button>
+  <header>
+    <span class="ui-dialog-icon" aria-hidden="true"><i class="bi bi-trash3"></i></span>
+    <div>
     <h2 id="modal-title">
       Excluir
       {{
@@ -345,19 +345,20 @@
       : 'exceção'
       }}?
     </h2>
-    <p>
+    <p id="modal-description">
       {{
       acaoExclusao?.tipo === 'horarios'
       ? 'Esse horário semanal deixará de aceitar novos agendamentos.'
       : 'A exclusão só será concluída após a validação do servidor.'
       }}
     </p>
-    <div class="modal-error" role="alert" *ngIf="erroModal">{{ erroModal }}</div>
+    </div>
+  </header>
+  <div class="ui-dialog-body" *ngIf="erroModal"><p class="ui-dialog-error" role="alert">{{ erroModal }}</p></div>
     <footer>
-      <button type="button" class="secondary" [disabled]="salvandoExclusao" (click)="fecharModal()">
-        Cancelar</button><button type="button" class="primary" [disabled]="salvandoExclusao" (click)="excluir()">
+      <button type="button" [disabled]="salvandoExclusao" autofocus (click)="fecharModal()">
+        Cancelar</button><button type="button" class="danger" [disabled]="salvandoExclusao" (click)="excluir()">
         {{ salvandoExclusao ? 'Excluindo...' : 'Excluir' }}
       </button>
     </footer>
-  </section>
-</div>
+</dialog>

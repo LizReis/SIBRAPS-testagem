@@ -381,4 +381,11 @@ table {
     }
 }
 
-.person .obito-lista { color: #78350f; font-weight: 750; }
+.person .status-vinculo { font-weight: 750; }
+.person .status-vinculo--ativo { color: #15803d; }
+.person .status-vinculo--inativo { color: #64748b; }
+.person .status-vinculo--alta { color: #876200; }
+.person .status-vinculo--transferido { color: #7c3aed; }
+.person .status-vinculo--abandono { color: #b91c1c; }
+.person .status-vinculo--obito { color: #78350f; }
+.person .status-vinculo--neutro { color: #475569; }

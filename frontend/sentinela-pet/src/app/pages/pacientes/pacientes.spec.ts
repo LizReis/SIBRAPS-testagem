@@ -32,6 +32,39 @@ describe('Pacientes', () => {
     expect(fixture.nativeElement.textContent).toContain('Nenhum usuário encontrado.');
   });
 
+  it('exibe o estado efetivo na coluna Usuário, separado da classificação de risco', async () => {
+    const estados = [
+      ['ATIVO', 'Ativo', 'ativo'],
+      ['INATIVO', 'Inativo', 'inativo'],
+      ['ALTA_TERAPEUTICA', 'Alta terapêutica', 'alta'],
+      ['TRANSFERIDO', 'Transferido', 'transferido'],
+      ['ABANDONO_TRATAMENTO', 'Abandono do tratamento', 'abandono'],
+      ['OBITO', 'Óbito', 'obito'],
+      ['OUTRO', 'Outro motivo', 'neutro'],
+      [null, 'Não confirmado', 'neutro'],
+      ['DESCONHECIDO', 'Não confirmado', 'neutro'],
+    ] as const;
+    pesquisar.mockReturnValueOnce(of({
+      resumo: { pacientesAtivos: 1, emAtencao: 0, buscaAtiva: 1, semPresencaRecente: 0 },
+      pacientes: estados.map(([statusPaciente], i) => ({
+        idPublico: String(i), nome: 'Pessoa ' + i, cpf: '', cns: '', dataNascimento: '1990-01-01',
+        tipoAcompanhamento: 'INDIVIDUAL', statusPaciente, classificacaoRisco: i === 0 ? 'VERMELHO' : null,
+      })),
+      totalRegistros: estados.length, totalPaginas: 1, paginaAtual: 0, tamanhoPagina: 10,
+    }));
+    const fixture = TestBed.createComponent(Pacientes);
+    await fixture.whenStable();
+    const linhas = fixture.nativeElement.querySelectorAll('tbody tr');
+    expect(linhas.length).toBe(estados.length);
+    estados.forEach(([, rotulo, classe], i) => {
+      const usuario = linhas[i].querySelector('[data-label="Usuário"]');
+      const status = usuario.querySelector('.status-vinculo');
+      expect(status.textContent.trim()).toBe(rotulo);
+      expect(status.classList.contains('status-vinculo--' + classe)).toBe(true);
+    });
+    expect(linhas[0].querySelector('[data-label="Classificação"]').textContent).toContain('Vermelho');
+  });
+
   it('apresenta uma falha de busca sem expor a resposta do servidor', async () => {
     const fixture = TestBed.createComponent(Pacientes);
     await fixture.whenStable();

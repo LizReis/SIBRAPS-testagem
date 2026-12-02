@@ -58,7 +58,8 @@
           <tr *ngFor="let p of dados.pacientes">
             <td data-label="Usuário">
               <div class="person"><span
-                  class="avatar">{{iniciais(p.nome)}}</span><span><b>{{p.nome}}</b><small>{{label(p.tipoAcompanhamento)}}</small><small *ngIf="p.statusPaciente === 'OBITO'" class="obito-lista">Óbito</small></span>
+                  class="avatar">{{iniciais(p.nome)}}</span><span><b>{{p.nome}}</b><small>{{label(p.tipoAcompanhamento)}}</small>@let situacao = apresentacaoSituacaoVinculo(p.statusPaciente);
+                  <small [class]="'status-vinculo status-vinculo--' + situacao.classe">{{ situacao.rotulo }}</small></span>
               </div>
             </td>
             <td data-label="Documento">{{documento(p)}}</td>

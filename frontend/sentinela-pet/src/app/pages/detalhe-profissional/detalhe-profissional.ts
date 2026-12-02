@@ -1,3 +1,4 @@
+import { UiDialog } from '../../shared/ui-dialog';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Subscription, finalize } from 'rxjs';
 import { interpretarErroHttp } from '../../services/erro-http';
@@ -15,9 +16,9 @@ import { UsuarioLogadoService } from '../../services/usuario-logado-service';
 @Component({
   selector: 'app-detalhe-profissional',
   standalone: true,
-  imports: [CommonModule],
+  imports: [UiDialog, CommonModule],
   templateUrl: './detalhe-profissional.html',
-  styleUrl: './detalhe-profissional.css',
+  styleUrls: ['./detalhe-profissional.css', '../../shared/ui-dialog.css'],
 })
 export class DetalheProfissional implements OnInit {
   private readonly cdr = inject(ChangeDetectorRef);

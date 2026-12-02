@@ -74,24 +74,20 @@
       </article>
     </section>
   </ng-container>
-  <div class="modal-backdrop" *ngIf="confirmandoExclusao" (click)="cancelarExclusao()">
-    <section
-      class="confirm-modal"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="delete-title"
-      (click)="$event.stopPropagation()"
-    >
-      <span class="danger-icon"><i class="bi bi-trash3"></i></span>
-      <h2 id="delete-title">Excluir profissional?</h2>
-      <p>Essa ação não pode ser desfeita.</p>
-      <div class="confirm-actions">
-        <button class="btn btn-back" (click)="cancelarExclusao()" [disabled]="excluindo">
-          Cancelar</button
-        ><button class="btn btn-delete" (click)="confirmarExclusao()" [disabled]="excluindo">
-          {{ excluindo ? 'Excluindo...' : 'Excluir profissional' }}
-        </button>
-      </div>
-    </section>
-  </div>
+  <dialog *ngIf="confirmandoExclusao" [appDialog]="null" class="ui-dialog" aria-labelledby="delete-title"
+    aria-describedby="delete-description" [attr.aria-busy]="excluindo"
+    (cancel)="$event.preventDefault(); !excluindo && cancelarExclusao()"
+    (click)="$event.target === $event.currentTarget && !excluindo && cancelarExclusao()">
+    <header>
+      <span class="ui-dialog-icon" aria-hidden="true"><i class="bi bi-trash3"></i></span>
+      <div><h2 id="delete-title">Excluir profissional?</h2>
+        <p id="delete-description">Essa ação não pode ser desfeita.</p></div>
+    </header>
+    <footer>
+      <button type="button" (click)="cancelarExclusao()" [disabled]="excluindo" autofocus>Cancelar</button>
+      <button type="button" class="danger" (click)="confirmarExclusao()" [disabled]="excluindo">
+        {{ excluindo ? 'Excluindo…' : 'Excluir profissional' }}
+      </button>
+    </footer>
+  </dialog>
 </main>

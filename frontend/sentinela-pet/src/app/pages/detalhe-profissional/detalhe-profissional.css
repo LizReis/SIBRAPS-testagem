@@ -157,47 +157,6 @@
   word-break: break-word;
 }
 
-.modal-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 1000;
-  display: grid;
-  place-items: center;
-  padding: 20px;
-  background: #0f172a80;
-}
-.confirm-modal {
-  width: min(420px, 100%);
-  padding: 28px;
-  border-radius: 14px;
-  background: #fff;
-  text-align: center;
-  box-shadow: 0 20px 50px #0f172a40;
-}
-.danger-icon {
-  width: 48px;
-  height: 48px;
-  margin: auto;
-  display: grid;
-  place-items: center;
-  border-radius: 50%;
-  background: #fee2e2;
-  color: #dc2626;
-  font-size: 20px;
-}
-.confirm-modal h2 {
-  margin: 14px 0 7px;
-  font-size: 20px;
-}
-.confirm-modal p {
-  margin: 0 0 22px;
-  color: #64748b;
-}
-.confirm-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 10px;
-}
 .alert-erro {
   padding: 14px 16px;
   margin-bottom: 20px;
@@ -251,9 +210,5 @@
   .detail-card dl div {
     grid-template-columns: 1fr;
     gap: 4px;
-  }
-
-  .confirm-actions {
-    flex-direction: column-reverse;
   }
 }

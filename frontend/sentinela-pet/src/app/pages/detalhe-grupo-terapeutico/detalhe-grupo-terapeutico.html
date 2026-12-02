@@ -151,23 +151,42 @@
   }
 </main>
 @if (participanteParaRemover) {
-  <div class="dialog-backdrop"><section class="dialog" role="dialog" aria-modal="true" aria-labelledby="titulo-remocao">
-    <h2 id="titulo-remocao">Remover {{ participanteParaRemover.nomePaciente }}?</h2>
-    <p>{{ removerDaSessao ? 'A remoção afeta apenas esta sessão.' : 'A remoção abrange as próximas sessões da série. O histórico será preservado.' }}</p>
-    @if (erro) { <p class="message error" role="alert">{{ erro }}</p> }
-    <footer><button type="button" (click)="participanteParaRemover=null" [disabled]="salvando">Cancelar</button>
+  <dialog [appDialog]="null" class="ui-dialog" aria-labelledby="titulo-remocao" aria-describedby="descricao-remocao"
+    [attr.aria-busy]="salvando" (cancel)="$event.preventDefault(); !salvando && (participanteParaRemover = null)">
+    <header>
+      <span class="ui-dialog-icon" aria-hidden="true"><i class="bi bi-person-dash"></i></span>
+      <div><h2 id="titulo-remocao">Remover {{ participanteParaRemover.nomePaciente }}?</h2>
+        <p id="descricao-remocao">{{ removerDaSessao ? 'A remoção afeta apenas esta sessão.' : 'A remoção abrange as próximas sessões da série. O histórico será preservado.' }}</p></div>
+    </header>
+    @if (erro) { <div class="ui-dialog-body"><p class="ui-dialog-error" role="alert">{{ erro }}</p></div> }
+    <footer>
+      <button type="button" (click)="participanteParaRemover=null" [disabled]="salvando" autofocus>Cancelar</button>
       <button type="button" class="danger" (click)="removerParticipante()" [disabled]="salvando || sessaoDesatualizada">Confirmar remoção</button>
     </footer>
-  </section></div>
+  </dialog>
 }
 @if (confirmandoCorrecao) {
-  <div class="dialog-backdrop"><section class="dialog" role="dialog" aria-modal="true" aria-labelledby="titulo-correcao">
-    <h2 id="titulo-correcao">Confirmar correção de frequência?</h2><p>A correção atualiza os indicadores do vínculo.</p>
-    <label *ngIf="contratoExperimental">Justificativa<textarea [(ngModel)]="justificativaCorrecao" maxlength="2000" rows="3"></textarea></label>
-    @if (erro) { <p class="message error" role="alert">{{ erro }}</p> }
-    <footer><button type="button" (click)="confirmandoCorrecao=false" [disabled]="salvando">Voltar</button>
-      <button type="button" class="primary" (click)="salvarCorrecoes()" [disabled]="salvando || sessaoDesatualizada || (contratoExperimental && justificativaCorrecao.trim().length < 10)">Confirmar correção</button></footer>
-  </section></div>
+  <dialog [appDialog]="null" class="ui-dialog" aria-labelledby="titulo-correcao" aria-describedby="descricao-correcao"
+    [attr.aria-busy]="salvando" (cancel)="$event.preventDefault(); !salvando && (confirmandoCorrecao = false)">
+    <header>
+      <span class="ui-dialog-icon" aria-hidden="true"><i class="bi bi-pencil-square"></i></span>
+      <div><h2 id="titulo-correcao">Confirmar correção de frequência?</h2>
+        <p id="descricao-correcao">A correção atualiza os indicadores do vínculo.</p></div>
+    </header>
+    @if (contratoExperimental || erro) {
+      <div class="ui-dialog-body">
+        <label *ngIf="contratoExperimental">Justificativa
+          <textarea [(ngModel)]="justificativaCorrecao" maxlength="2000" rows="3" [disabled]="salvando" autofocus></textarea>
+        </label>
+        @if (erro) { <p class="ui-dialog-error" role="alert">{{ erro }}</p> }
+      </div>
+    }
+    <footer>
+      <button type="button" (click)="confirmandoCorrecao=false" [disabled]="salvando">Voltar</button>
+      <button type="button" class="primary" (click)="salvarCorrecoes()"
+        [disabled]="salvando || sessaoDesatualizada || (contratoExperimental && justificativaCorrecao.trim().length < 10)">Confirmar correção</button>
+    </footer>
+  </dialog>
 }
 @if (novaSessaoAberta) {
   <dialog [appDialog]="gatilhoNovaSessao" class="ui-dialog" aria-labelledby="titulo-nova-sessao" aria-describedby="descricao-nova-sessao"
