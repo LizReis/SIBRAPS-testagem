@@ -1,6 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, provideRouter, Router } from '@angular/router';
-import { of, Subject } from 'rxjs';
+import { BehaviorSubject, map, of, Subject } from 'rxjs';
 import { HttpErrorResponse } from '@angular/common/http';
 
 import { PacienteDetalhe, PacienteService } from '../../services/paciente/paciente-service';
@@ -20,6 +20,7 @@ describe('DetalhePaciente', () => {
     classificacaoRisco: null,
     atencaoNecessaria: '',
   };
+  const perfil = new BehaviorSubject('RECEPCAO');
   const buscarDetalhe = vi.fn(() => of(detalhe));
   const registrarBuscaAtiva = vi.fn(() => of<void>(undefined));
 
@@ -27,6 +28,7 @@ describe('DetalhePaciente', () => {
   const encerrar = vi.fn(() => of<void>(undefined));
 
   beforeEach(async () => {
+    perfil.next('RECEPCAO');
     inativarPaciente.mockClear();
     encerrar.mockClear();
     buscarDetalhe.mockClear();
@@ -38,7 +40,7 @@ describe('DetalhePaciente', () => {
         { provide: RegistroObitoService, useValue: { detalhe: () => of({ atual: null, solicitacoes: [], auditoriaLocal: [] }) } },
         { provide: ActivatedRoute, useValue: { paramMap: of({ get: () => 'id-publico-correto' }), queryParamMap: of({ get: () => null }) } },
         { provide: PacienteService, useValue: { buscarDetalhe, registrarBuscaAtiva, inativarPaciente, encerrar } },
-        { provide: UsuarioLogadoService, useValue: { obterUsuarioLogado: () => of({ tipoUsuario: 'RECEPCAO' }) } },
+        { provide: UsuarioLogadoService, useValue: { obterUsuarioLogado: () => perfil.pipe(map(tipoUsuario => ({ tipoUsuario }))) } },
       ],
     })
     .compileComponents();
@@ -52,6 +54,19 @@ describe('DetalhePaciente', () => {
     expect(component).toBeTruthy();
   });
   
+  it.each([
+    ['ADMINISTRADOR', ['Voltar', 'Editar Cadastro', 'Configurar vínculo', 'Inativar vínculo']],
+    ['PROFISSIONAL', ['Voltar', 'Editar Cadastro', 'Encerrar acompanhamento']],
+  ])('exibe apenas as ações do vínculo ativo para %s', async (tipo, esperadas) => {
+    perfil.next(tipo);
+    component.detalhe = { ...detalhe, paciente: { ...detalhe.paciente, statusPaciente: 'ATIVO' } };
+    await fixture.whenStable();
+
+    const acoes: HTMLElement[] = Array.from(fixture.nativeElement.querySelectorAll('.head-actions a, .head-actions button'));
+    expect(acoes.map(acao => acao.textContent?.trim())).toEqual(esperadas);
+    expect(acoes.at(-1)?.classList.contains('danger')).toBe(true);
+  });
+
   it('não registra busca ativa por recepção mesmo com chamada direta', () => {
     component.detalhe = { ...detalhe, paciente: { ...detalhe.paciente, statusPaciente: 'ATIVO' }, classificacaoRisco: 'VERMELHO' };
     component.modal = 'busca'; component.descricao = 'Registro sintético';

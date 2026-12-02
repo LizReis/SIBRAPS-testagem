@@ -13,11 +13,15 @@
         <p>{{idade()}} anos</p>
       </div>
     </div>
-    <div class="head-actions"><a routerLink="/pacientes">Voltar</a><a *ngIf="podeEditar"
-        [routerLink]="['/pacientes/editar',id]" class="primary">Editar cadastro compartilhado</a><button *ngIf="ativo&&podeGerenciar"
-        class="danger" [disabled]="salvando || vinculoDesatualizado" (click)="abrirEncerramento($event)">Encerrar acompanhamento</button>
-      <button *ngIf="ativo && podeAdministrar" (click)="abrirAcaoAdministrativa('configurar', $event)">Configurar acompanhamento</button>
-      <button *ngIf="ativo && podeAdministrar" (click)="abrirAcaoAdministrativa('inativar', $event)">Inativar vínculo</button>
+    <div class="head-actions">
+      <a routerLink="/pacientes">Voltar</a>
+      <a *ngIf="podeEditar" [routerLink]="['/pacientes/editar',id]" class="primary">Editar Cadastro</a>
+      <button *ngIf="ativo && podeAdministrar" type="button"
+        (click)="abrirAcaoAdministrativa('configurar', $event)">Configurar vínculo</button>
+      <button *ngIf="ativo && podeAdministrar" type="button" class="danger"
+        (click)="abrirAcaoAdministrativa('inativar', $event)">Inativar vínculo</button>
+      <button *ngIf="ativo && podeGerenciar && !podeAdministrar" type="button" class="danger"
+        [disabled]="salvando || vinculoDesatualizado" (click)="abrirEncerramento($event)">Encerrar acompanhamento</button>
       <button *ngIf="p?.statusPaciente && p?.statusPaciente !== 'OBITO' && !ativo && podeAdministrar" (click)="abrirAcaoAdministrativa('reativar')">Reativar vínculo</button>
     </div>
   </header>
@@ -201,7 +205,7 @@
   <header>
     <span class="ui-dialog-icon" aria-hidden="true"><i class="bi bi-person-gear"></i></span>
     <div>
-      <h2 id="titulo-configurar">Configurar acompanhamento</h2>
+      <h2 id="titulo-configurar">Configurar vínculo</h2>
       <p id="descricao-configurar">Defina a modalidade e o profissional de referência do vínculo nesta unidade.</p>
     </div>
   </header>

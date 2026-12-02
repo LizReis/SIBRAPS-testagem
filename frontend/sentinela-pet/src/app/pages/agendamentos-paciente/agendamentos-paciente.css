@@ -79,6 +79,12 @@
   font-weight: 700;
 }
 
+.appointment-actions {
+  display: flex;
+  justify-content: flex-start;
+  margin-bottom: 16px;
+}
+
 .tabs {
   display: flex;
   gap: 28px;

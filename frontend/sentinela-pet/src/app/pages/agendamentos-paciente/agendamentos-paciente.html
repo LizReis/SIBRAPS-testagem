@@ -74,7 +74,7 @@
       </a>
     </nav>
 
-    <div *ngIf="podeAgendarParaPessoa">
+    <div *ngIf="podeAgendarParaPessoa" class="appointment-actions">
       <a class="back" routerLink="/agenda/novo" [queryParams]="{ pacienteId: id }">Novo atendimento</a>
     </div>
 

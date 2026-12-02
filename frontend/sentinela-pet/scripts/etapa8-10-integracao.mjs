@@ -134,7 +134,7 @@ try {
   });
   await step('recepção edita cadastro compartilhado sem alterar modalidade local',async()=>{
     const p=b.page;await p.goto(base+'/pacientes/detalhes/'+pessoa+'?vinculo='+localB);
-    await p.getByRole('link',{name:'Editar cadastro compartilhado'}).click();
+    await p.getByRole('link',{name:'Editar Cadastro'}).click();
     await p.waitForURL('**/pacientes/editar/'+pessoa);
     await p.waitForFunction(n=>document.querySelector('#nome')?.value===n,nome);
     assert.equal(await p.locator('#tipoAcompanhamento').count(),0);
@@ -1308,7 +1308,7 @@ try {
     assert.deepEqual((await detail(b,pessoa)).paciente.indicadores,antesB.paciente.indicadores);
     await shot(p,'caps-vinculo-confirmado');
     await p.goto(base+'/pacientes/detalhes/'+pessoa+'?vinculo='+localCaps);
-    await p.getByRole('link',{name:'Editar cadastro compartilhado'}).click();
+    await p.getByRole('link',{name:'Editar Cadastro'}).click();
     await p.waitForURL('**/pacientes/editar/'+pessoa);
     await p.waitForFunction(n=>document.querySelector('#nome')?.value===n,nome);
     assert.equal(await p.locator('#tipoAcompanhamento').count(),0);

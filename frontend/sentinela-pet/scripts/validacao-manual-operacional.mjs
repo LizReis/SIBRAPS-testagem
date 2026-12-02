@@ -180,6 +180,12 @@ try {
     await p.locator('tbody').getByText('09:00', { exact: true }).waitFor();
     const novaReserva = p.getByRole('link', { name: 'Novo atendimento', exact: true });
     await novaReserva.waitFor();
+    assert(await novaReserva.evaluate(link => {
+      const card = link.closest('main').querySelector('.card');
+      const botao = link.getBoundingClientRect();
+      const lista = card.getBoundingClientRect();
+      return Math.abs(lista.top - botao.bottom - 16) <= 1 && Math.abs(lista.left - botao.left) <= 1;
+    }));
     assert.equal(new URL(p.url()).searchParams.get('vinculo'), cadastro.vinculo);
   });
   await fase('confirmação explícita na outra unidade e seleção em grupo', async () => {
@@ -280,15 +286,24 @@ try {
   await fase('modais mantêm foco, ações e campos em tela estreita', async () => {
     const p = admin.page;
     await p.goto(base + '/pacientes/detalhes/' + cadastro.paciente + '?vinculo=' + cadastro.vinculo);
-    const abrirAcompanhamento = p.getByRole('button', { name: 'Configurar acompanhamento' });
+    const abrirAcompanhamento = p.getByRole('button', { name: 'Configurar vínculo' });
+    await abrirAcompanhamento.waitFor();
+    const acoes = p.locator('.head-actions').locator('a, button');
+    assert.deepEqual((await acoes.allTextContents()).map(texto => texto.trim()),
+      ['Voltar', 'Editar Cadastro', 'Configurar vínculo', 'Inativar vínculo']);
+    const inativar = p.getByRole('button', { name: 'Inativar vínculo', exact: true });
+    assert.deepEqual(await inativar.evaluate(botao => {
+      const estilo = getComputedStyle(botao);
+      return [estilo.backgroundColor, estilo.color];
+    }), ['rgb(200, 59, 75)', 'rgb(255, 255, 255)']);
     await abrirAcompanhamento.focus();
     await abrirAcompanhamento.press('Enter');
-    const acompanhamento = p.getByRole('dialog', { name: 'Configurar acompanhamento' });
+    const acompanhamento = p.getByRole('dialog', { name: 'Configurar vínculo' });
     await acompanhamento.waitFor();
     await p.waitForFunction(() => document.activeElement?.id === 'modalidade-acompanhamento');
     await p.keyboard.press('Escape');
     await acompanhamento.waitFor({ state: 'hidden' });
-    await p.waitForFunction(() => document.activeElement?.textContent?.trim() === 'Configurar acompanhamento');
+    await p.waitForFunction(() => document.activeElement?.textContent?.trim() === 'Configurar vínculo');
     await abrirAcompanhamento.click();
     const salvar = acompanhamento.getByRole('button', { name: 'Salvar acompanhamento' });
     await p.waitForFunction(() => !document.querySelector('#referencia-acompanhamento')?.disabled);
@@ -570,7 +585,10 @@ try {
 
     await p.setViewportSize({ width: 390, height: 820 });
     await p.goto(base + paciente);
-    await p.getByRole('button', { name: 'Encerrar acompanhamento' }).click();
+    const abrirEncerramento = p.getByRole('button', { name: 'Encerrar acompanhamento', exact: true });
+    await abrirEncerramento.waitFor();
+    assert.equal(await p.getByRole('button', { name: 'Inativar vínculo', exact: true }).count(), 0);
+    await abrirEncerramento.click();
     const encerramento = p.getByRole('dialog', { name: 'Encerrar acompanhamento' });
     await encerramento.getByLabel('Motivo do encerramento').selectOption('OBITO');
     await encerramento.getByRole('button', { name: 'Continuar para registro de óbito' }).click();
