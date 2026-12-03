@@ -1,0 +1,31 @@
+{
+  "name": "SIBRAPS - Java 21 e Node 22",
+  "image": "mcr.microsoft.com/devcontainers/base:1-bookworm",
+  "features": {
+    "ghcr.io/devcontainers/features/java:1": {
+      "version": "21",
+      "jdkDistro": "ms",
+      "installMaven": false,
+      "installGradle": false
+    },
+    "ghcr.io/devcontainers/features/node:2": {
+      "version": "22",
+      "npmVersion": "11.6.2",
+      "pnpmVersion": "none"
+    }
+  },
+  "remoteUser": "vscode",
+  "forwardPorts": [
+    4200
+  ],
+  "portsAttributes": {
+    "4200": {
+      "label": "SIBRAPS - Frontend",
+      "onAutoForward": "notify"
+    },
+    "8080": {
+      "label": "SIBRAPS - Backend interno",
+      "onAutoForward": "ignore"
+    }
+  }
+}

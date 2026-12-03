@@ -23,7 +23,9 @@ Confira com `git --version`, `bash --version`, `openssl version`, `java -version
 ## GitHub Codespaces
 
 1. No GitHub, selecione a branch desejada e abra ou crie um Codespace. Para esta entrega use `refino-ui-validacao-manual-2`. Em um Codespace existente, confirme a branch com `git branch --show-current`, selecione-a e atualize com `git pull --ff-only`.
-2. Confirme os pré-requisitos. Na raiz, instale as dependências Angular com `(cd frontend/sentinela-pet && npm ci)`. Repita após mudanças no lockfile.
+
+   O arquivo `.devcontainer/devcontainer.json` prepara JDK 21, Node.js 22 e npm 11.6.2. Em um Codespace já existente, após atualizar o Git e preservar o trabalho local, abra a paleta de comandos (`Ctrl+Shift+P` ou `F1`) e execute **Codespaces: Rebuild Container**. Isso aplica a nova configuração; apenas reiniciar o terminal não altera a imagem. A reconstrução encerra os serviços e pode descartar dados fora de `/workspaces`, incluindo o banco sintético temporário. Abra terminais novos e confira `java -version`, `javac -version`, `node -v` e `npm -v`.
+2. Confirme os pré-requisitos. Na raiz, instale as dependências Angular com `(cd frontend/sentinela-pet && npm ci --strict-peer-deps)`. Repita após mudanças no lockfile.
 3. No primeiro terminal, a partir da raiz, rode:
 
    ```bash
@@ -64,7 +66,7 @@ Todas usam a senha informada na inicialização. As contas A e B usam as duas pr
 | --- | --- |
 | Porta 8080 ou 4200 ocupada | Identifique o processo com `ss -ltnp` e encerre o serviço anterior pelo terminal que o iniciou. |
 | Java incompatível | Selecione o JDK 21 em `JAVA_HOME` e confira o `javac` dessa instalação. |
-| Angular ausente | Execute `(cd frontend/sentinela-pet && npm ci)`. |
+| Angular ausente | Execute `(cd frontend/sentinela-pet && npm ci --strict-peer-deps)`. |
 | Senha inválida ou ausente | Use o prompt no terminal ou forneça a variável em ambiente não interativo. Siga os limites indicados. |
 | Chave JWT inválida | Remova uma configuração inválida do ambiente de demonstração para gerar uma chave nova, ou forneça Base64 canônico de pelo menos 32 bytes aleatórios. O ambiente operacional requer configuração explícita. |
 | HTTP 401 | Faça login novamente com a senha da sessão atual. Após um reinício com chave efêmera, tokens anteriores deixam de valer. |
