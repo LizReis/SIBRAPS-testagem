@@ -3,10 +3,8 @@
 }
 
 .container {
-  width: 100%;
-  max-width: 1400px;
-  margin: auto;
-  padding: 28px;
+
+
   color: #0b1d3a;
 }
 
@@ -348,9 +346,7 @@ tbody tr:hover {
 }
 
 @media (max-width: 700px) {
-  .container {
-    padding: 18px;
-  }
+
 
   .page-header {
     align-items: stretch;

@@ -1,4 +1,4 @@
-<main class="page">
+<main class="sibraps-page page">
   <p
     class="state"
     aria-live="polite"
@@ -45,13 +45,13 @@
             </span>
           </h1>
 
-          <p>Agendamentos do paciente.</p>
+          <p>Agendamentos do usuário.</p>
         </div>
       </div>
 
       <a
         class="back"
-        [routerLink]="['/pacientes/detalhes', id]"
+        [routerLink]="['/pacientes/detalhes', id]" [queryParams]="{ vinculo: vinculo || d.paciente.local?.vinculo }"
       >
         Voltar para os detalhes
       </a>
@@ -59,13 +59,13 @@
 
     <nav
       class="tabs"
-      aria-label="Navegação do paciente"
+      aria-label="Navegação do usuário"
     >
-      <a [routerLink]="['/pacientes/detalhes', id]">
+      <a [routerLink]="['/pacientes/detalhes', id]" [queryParams]="{ vinculo: vinculo || d.paciente.local?.vinculo }">
         Visão geral
       </a>
 
-      <a [routerLink]="['/pacientes/detalhes', id, 'historico']">
+      <a [routerLink]="['/pacientes/detalhes', id, 'historico']" [queryParams]="{ vinculo: vinculo || d.paciente.local?.vinculo }">
         Histórico
       </a>
 
@@ -73,6 +73,10 @@
         Agendamentos
       </a>
     </nav>
+
+    <div *ngIf="podeAgendarParaPessoa" class="appointment-actions">
+      <a class="back" routerLink="/agenda/novo" [queryParams]="{ pacienteId: id }">Novo atendimento</a>
+    </div>
 
     <section
       class="card"
@@ -112,12 +116,13 @@
                 {{ label(a.tipoAcompanhamento) }}
               </td>
 
-              <td data-label="Reserva">{{ rotuloReserva(a.situacaoReserva) }}</td>
+              <td data-label="Reserva">{{ rotuloReserva(a.situacaoReserva) }}<small *ngIf="a.motivoCancelamento">{{ textoUsuarioAssistencial(a.motivoCancelamento) }}</small></td>
               <td data-label="Frequência">
                 {{ rotuloFrequencia(a.frequenciaAssistencial) }}
+                <small *ngIf="a.frequenciaEmRevisaoObito">Em revisão por óbito</small>
                 <small *ngIf="a.migracaoPendente">Requer conferência</small>
               </td>
-              <td *ngIf="podeConsultarAuditoria" data-label="Auditoria"><a [routerLink]="['/auditoria-correcoes/individual', a.id]">Consultar correções</a></td>
+              <td *ngIf="podeConsultarAuditoria" data-label="Auditoria"><a *ngIf="podeConsultarCorrecoes(a); else indisponivel" [routerLink]="['/auditoria-correcoes/individual', a.id]">Consultar correções</a><ng-template #indisponivel>—</ng-template></td>
             </tr>
           </tbody>
         </table>
@@ -126,14 +131,9 @@
 
     <ng-template #vazio>
       <section class="card empty">
-        <p>Nenhum agendamento encontrado para este paciente.</p>
+        <p>Nenhum agendamento encontrado para este usuário.</p>
 
-        <a
-          *ngIf="podeAgendar" routerLink="/agenda/novo"
-          [queryParams]="{ pacienteId: id }"
-        >
-          Novo agendamento
-        </a>
+
       </section>
     </ng-template>
   </ng-container>

@@ -10,7 +10,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.pet.buscaativa.entities.Paciente;
 import com.pet.buscaativa.entities.enums.TipoUsuario;
-import com.pet.buscaativa.services.exceptions.ResourceNotFoundException;
+import com.pet.buscaativa.services.exceptions.CadastroNaoLocalizadoException;
 import com.pet.buscaativa.services.exceptions.ValidationException;
 import com.pet.buscaativa.utils.DocumentoUtil;
 
@@ -61,7 +61,7 @@ public class ConsultaCadastralExataService {
             throw conflito();
 
         Paciente paciente = encontradoCpf.or(() -> encontradoCns)
-                .orElseThrow(() -> new ResourceNotFoundException("Cadastro nao localizado."));
+                .orElseThrow(CadastroNaoLocalizadoException::new);
 
         // CPF e CNS informados devem apontar exatamente para a MESMA pessoa.
         // Nao fazer uniao de identidades nem corrigir documentos aqui.

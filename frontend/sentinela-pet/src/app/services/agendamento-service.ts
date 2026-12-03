@@ -34,6 +34,8 @@ export interface AgendamentoDTO {
   frequenciaAssistencial?: FrequenciaAssistencial | null;
   situacaoReserva?: SituacaoReserva | null;
   migracaoPendente?: boolean;
+  motivoCancelamento?: string | null;
+  frequenciaEmRevisaoObito?: boolean;
 }
 
 export interface NovoAgendamentoPayload {
@@ -52,11 +54,17 @@ export interface VagasPorTurno {
   TARDE: number;
 }
 
+export interface DiaDisponibilidade {
+  data: string;
+  situacao: 'COM_VAGAS' | 'SEM_VAGAS' | 'SEM_CONFIGURACAO' | 'PASSADO';
+  vagas: number;
+}
+
 export interface HorarioDisponivel { hora: string; disponivel: boolean; }
 export interface HorariosDisponiveisPayload {
   turno: 'MANHA' | 'TARDE';
   vagasRestantesTurno: number;
-  motivoIndisponibilidade: 'AGENDA_BLOQUEADA' | 'TURNO_NAO_CONFIGURADO' | 'CAPACIDADE_ESGOTADA' | null;
+  motivoIndisponibilidade: 'AGENDA_BLOQUEADA' | 'TURNO_NAO_CONFIGURADO' | 'CAPACIDADE_ESGOTADA' | 'SEM_HORARIOS_FUTUROS_LIVRES' | null;
   horarios: HorarioDisponivel[];
 }
 
@@ -99,6 +107,12 @@ export class AgendamentoService {
       params = params.set('profissionalId', profissionalId);
     }
     return this.http.get<AgendamentoDTO[]>(`${this.apiUrl}/agenda`, { params });
+  }
+
+  consultarDisponibilidade(usuarioId: string, dataInicio: string, dataFim: string) {
+    return this.http.get<{ hoje: string; dias: DiaDisponibilidade[] }>(`${this.apiUrl}/disponibilidade`, {
+      params: { usuarioId, dataInicio, dataFim },
+    });
   }
 
   buscarPorId(id: number): Observable<AgendamentoDTO> {

@@ -1,3 +1,4 @@
+import { rotuloRevisao } from '../../shared/apresentacao-revisao';
 import { CommonModule } from '@angular/common';
 import { Component, ChangeDetectorRef, DestroyRef, OnInit, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
@@ -16,9 +17,10 @@ interface Pagina { content:Correcao[];totalElements:number;totalPages:number;num
 
 @Component({
   selector:'app-auditoria-correcoes',standalone:true,imports:[CommonModule,RouterLink],
-  templateUrl:'./auditoria-correcoes.html',styleUrl:'../relatorios/relatorios.css',
+  templateUrl:'./auditoria-correcoes.html',styleUrls: ['../../shared/admin-page.css', '../../shared/revisao-page.css'],
 })
 export class AuditoriaCorrecoes implements OnInit {
+  readonly rotulo = rotuloRevisao;
   private readonly http=inject(HttpClient);
   private readonly route=inject(ActivatedRoute);
   private readonly cdr=inject(ChangeDetectorRef);
@@ -44,7 +46,7 @@ export class AuditoriaCorrecoes implements OnInit {
     this.consulta?.unsubscribe();
     this.dados=undefined;this.erro='';this.pagina=pagina;
     if(!/^[1-9][0-9]*$/.test(this.registro)||!['individual','coletiva'].includes(this.tipo)){
-      this.erro='Registro não encontrado.';this.carregando=false;return;
+      this.erro='Registro não encontrado.';this.carregando=false;this.cdr.markForCheck();return;
     }
     const recurso=this.tipo==='individual'?'agendamentos':'grupos/sessoes';
     this.carregando=true;

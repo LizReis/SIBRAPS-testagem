@@ -1,52 +1,56 @@
-<main class="relatorios-page" aria-labelledby="pendencias-title">
-  <header class="page-header">
-    <h1 id="pendencias-title">Pendências clínicas</h1>
-    <p>Analise solicitações de revisão de registros assistenciais da sua unidade.</p>
+<main class="sibraps-page admin-page" aria-labelledby="pendencias-title">
+  <header class="admin-heading">
+    <div class="admin-icon" aria-hidden="true"><i class="bi bi-clipboard"></i></div>
+    <div>
+      <h1 id="pendencias-title">Pendências clínicas</h1>
+      <p>Analise solicitações de revisão de registros assistenciais da sua unidade.</p>
+    </div>
   </header>
-  <section class="card filter-card">
-    <div class="filter-grid three-columns">
-      <label class="field"><span>Situação da decisão</span>
-        <select [(ngModel)]="estado" [disabled]="salvando" (change)="carregar(0)">
-          <option value="">Todas</option><option value="PENDENTE">Pendente</option>
-          <option value="APROVADA">Aprovada</option><option value="REJEITADA">Rejeitada</option>
-        </select>
-      </label>
-      <div class="export-row">
-        <button type="button" class="export-button" [disabled]="salvando || carregando" (click)="carregar()">Atualizar consulta</button>
-      </div>
-    </div>
+  <section class="admin-card admin-filters" aria-label="Filtros da consulta">
+    <label>Situação da decisão
+      <select [(ngModel)]="estado" [disabled]="salvando" (change)="carregar(0)">
+        <option value="">Todas</option><option value="PENDENTE">Pendente</option>
+        <option value="APROVADA">Aprovada</option><option value="REJEITADA">Rejeitada</option>
+      </select>
+    </label>
+    <button type="button" class="ui-button" [disabled]="salvando || carregando" (click)="carregar()">
+      <i class="bi bi-arrow-clockwise" aria-hidden="true"></i> Atualizar consulta
+    </button>
   </section>
-  <p *ngIf="carregando" role="status">Consultando pendências da unidade…</p>
-  <p *ngIf="aviso" role="status">{{ aviso }}</p>
-  <p *ngIf="erro" role="alert" class="export-error">{{ erro }}</p>
+  <p *ngIf="carregando" class="admin-state" role="status">Consultando pendências da unidade…</p>
+  <p *ngIf="aviso" class="admin-feedback" role="status">{{ aviso }}</p>
+  <p *ngIf="erro" class="admin-feedback error" role="alert">{{ erro }}</p>
   <ng-container *ngIf="lista as dados">
-    <div class="filter-grid three-columns" aria-label="Totais da unidade">
-      <section class="card filter-card"><h2>Pendentes</h2><p>{{ dados.pendentes }}</p></section>
-      <section class="card filter-card"><h2>Aprovadas</h2><p>{{ dados.aprovadas }}</p></section>
-      <section class="card filter-card"><h2>Rejeitadas</h2><p>{{ dados.rejeitadas }}</p></section>
-    </div>
-    <section class="card table-card">
-      <div class="table-wrapper"><table>
-        <thead><tr><th>Paciente</th><th>Registro</th><th>Decisão</th><th>Aplicação</th><th>Solicitada em</th><th>Ações</th></tr></thead>
-        <tbody>
-          <tr *ngFor="let p of dados.itens">
-            <td>{{ p.nome }}</td><td>{{ p.tipoRegistro.replaceAll('_', ' ') }} · {{ p.registro }}</td>
-            <td>{{ rotuloRevisao(p.estado) }}</td><td>{{ rotuloAplicacao(p) }}</td>
-            <td>{{ p.solicitadoEm | date:'dd/MM/yyyy HH:mm' }}</td>
-            <td><button type="button" class="export-button" [disabled]="salvando || exigeConsulta" (click)="detalhar(p)">Detalhes</button></td>
-          </tr>
-          <tr *ngIf="!dados.itens.length"><td colspan="6">Nenhuma solicitação nesta página.</td></tr>
-        </tbody>
-      </table></div>
-      <div class="export-row">
-        <button type="button" class="export-button" [disabled]="salvando || dados.pagina === 0" (click)="carregar(dados.pagina - 1)">Anterior</button>
-        <span>Página {{ dados.pagina + 1 }}</span>
-        <button type="button" class="export-button" [disabled]="salvando || (dados.pagina + 1) * dados.tamanho >= dados.total" (click)="carregar(dados.pagina + 1)">Próxima</button>
+    <dl class="totais-pendencias" aria-label="Totais da unidade">
+      <div class="admin-card total-pendencias"><dt><i class="bi bi-hourglass-split" aria-hidden="true"></i> Pendentes</dt><dd>{{ dados.pendentes }}</dd></div>
+      <div class="admin-card total-pendencias"><dt><i class="bi bi-check-circle" aria-hidden="true"></i> Aprovadas</dt><dd>{{ dados.aprovadas }}</dd></div>
+      <div class="admin-card total-pendencias"><dt><i class="bi bi-x-circle" aria-hidden="true"></i> Rejeitadas</dt><dd>{{ dados.rejeitadas }}</dd></div>
+    </dl>
+    <section class="admin-card" aria-labelledby="titulo-solicitacoes">
+      <header class="admin-card-header"><div><h2 id="titulo-solicitacoes">Solicitações</h2><p>{{ dados.total }} {{ dados.total === 1 ? 'resultado' : 'resultados' }} na consulta</p></div></header>
+      <div *ngIf="dados.itens.length; else semSolicitacoes" class="table-wrapper" tabindex="0" role="region" aria-label="Tabela de solicitações">
+        <table>
+          <thead><tr><th scope="col">Usuário</th><th scope="col">Registro</th><th scope="col">Decisão</th><th scope="col">Aplicação</th><th scope="col">Solicitada em</th><th scope="col">Ações</th></tr></thead>
+          <tbody>
+            <tr *ngFor="let p of dados.itens">
+              <td>{{ p.nome }}</td><td>{{ p.tipoRegistro.replaceAll('_', ' ') }} · {{ p.registro }}</td>
+              <td><span class="estado-pendencia" [attr.data-estado]="p.estado">{{ rotuloRevisao(p.estado) }}</span></td>
+              <td>{{ rotuloAplicacao(p) }}</td><td>{{ p.solicitadoEm | date:'dd/MM/yyyy HH:mm' }}</td>
+              <td><button type="button" class="ui-button" [disabled]="salvando || exigeConsulta" (click)="detalhar(p)">Detalhes</button></td>
+            </tr>
+          </tbody>
+        </table>
       </div>
+      <ng-template #semSolicitacoes><p class="admin-state">Nenhuma solicitação nesta página.</p></ng-template>
+      <nav *ngIf="dados.total > dados.tamanho || dados.pagina > 0" class="admin-pagination" aria-label="Paginação das pendências">
+        <button type="button" class="ui-button" [disabled]="salvando || dados.pagina === 0" (click)="carregar(dados.pagina - 1)">Anterior</button>
+        <span aria-live="polite">Página {{ dados.pagina + 1 }} de {{ totalPaginas(dados) }}</span>
+        <button type="button" class="ui-button" [disabled]="salvando || (dados.pagina + 1) * dados.tamanho >= dados.total" (click)="carregar(dados.pagina + 1)">Próxima</button>
+      </nav>
     </section>
   </ng-container>
-  <section *ngIf="selecionada as p" class="card filter-card" aria-label="Detalhes da solicitação">
-    <h2>{{ p.nome }}</h2>
+  <section *ngIf="selecionada as p" class="admin-card detalhes-pendencia" aria-label="Detalhes da solicitação">
+    <h2 #tituloDetalhe tabindex="-1">{{ p.nome }}</h2>
     <p>{{ p.tipoRegistro.replaceAll('_', ' ') }} · {{ p.registro }}</p>
     <p>Decisão: {{ rotuloRevisao(p.estado) }}</p>
     <p>Aplicação: {{ rotuloAplicacao(p) }}</p>
@@ -55,14 +59,14 @@
     <p *ngIf="p.novaSolicitacao">Existe uma solicitação sucessora.</p>
     <h3>Justificativa da solicitação</h3><p>{{ p.justificativaSolicitacao ?? 'Não informada' }}</p>
     <ng-container *ngIf="p.estado === 'PENDENTE'; else decidida">
-      <label class="field"><span>Justificativa da decisão (10 a 2.000 caracteres)</span>
+      <label class="admin-field"><span>Justificativa da decisão (10 a 2.000 caracteres)</span>
         <textarea [(ngModel)]="justificativa" [disabled]="salvando" maxlength="2000" rows="3"></textarea>
       </label>
       <p>A decisão administrativa é registrada separadamente da correção clínica.</p>
       <p *ngIf="exigeConsulta" role="status">Confira a situação atual pela consulta antes de registrar outra decisão. A atualização limpa o rascunho.</p>
-      <div class="export-row">
-        <button type="button" class="export-button" [disabled]="!podeDecidir" (click)="decidir('APROVAR')">Aprovar</button>
-        <button type="button" class="export-button" [disabled]="!podeDecidir" (click)="decidir('REJEITAR')">Rejeitar</button>
+      <div class="admin-actions">
+        <button type="button" class="ui-button primary" [disabled]="!podeDecidir" (click)="decidir('APROVAR')">Aprovar</button>
+        <button type="button" class="ui-button danger" [disabled]="!podeDecidir" (click)="decidir('REJEITAR')">Rejeitar</button>
       </div>
     </ng-container>
     <ng-template #decidida>
@@ -70,9 +74,10 @@
       <p>{{ p.decididaEm | date:'dd/MM/yyyy HH:mm' }}</p>
       <p>{{ p.justificativaDecisao ?? 'Justificativa indisponível' }}</p>
     </ng-template>
-    <p><a [routerLink]="['/pacientes/detalhes', p.paciente]" [queryParams]="{vinculo: p.vinculo}">Consultar paciente na unidade</a></p>
+    <p><a [routerLink]="['/pacientes/detalhes', p.paciente]" [queryParams]="{vinculo: p.vinculo}">Consultar usuário na unidade</a></p>
     <p><a [routerLink]="['/pacientes/detalhes', p.paciente, 'revisoes', p.vinculo]">Consultar registros para revisão</a></p>
     <p *ngIf="p.revisaoOrigem && !exigeConsulta && !salvando"><a [routerLink]="['/pacientes/detalhes', p.paciente, 'revisoes', p.vinculo, 'origem', p.ticket]">Consultar prova, aplicação e auditoria de origem</a></p>
     <p *ngIf="p.revisaoOrigem === false && p.estado === 'APROVADA' && !exigeConsulta && !salvando"><a [routerLink]="['/pacientes/detalhes', p.paciente, 'revisoes', p.vinculo, 'resolucoes', p.ticket]">Conferir fatos para resolução vinculada à decisão</a></p>
   </section>
+  <app-pendencias-obito />
 </main>

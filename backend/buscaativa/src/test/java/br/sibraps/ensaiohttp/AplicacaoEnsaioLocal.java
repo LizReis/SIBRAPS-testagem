@@ -54,9 +54,13 @@ public class AplicacaoEnsaioLocal {
     @Bean
     @org.springframework.context.annotation.Primary
     java.time.Clock relogioJornada() {
+        return relogioSintetico("2026-11-24T22:00:00Z");
+    }
+
+    public static java.time.Clock relogioSintetico(String instanteInicial) {
         String arquivo = System.getenv("SIBRAPS_ENSAIO_RELOGIO");
         var zona = java.time.ZoneId.of("America/Bahia");
-        return arquivo == null ? java.time.Clock.fixed(java.time.Instant.parse("2026-11-24T22:00:00Z"), zona)
+        return arquivo == null ? java.time.Clock.fixed(java.time.Instant.parse(instanteInicial), zona)
                 : new RelogioJornada(java.nio.file.Path.of(arquivo), zona);
     }
 
@@ -71,7 +75,7 @@ public class AplicacaoEnsaioLocal {
         @Override public java.time.Instant instant() {
             try {
                 String instante = java.nio.file.Files.readString(arquivo).trim();
-                if (!java.util.Set.of("2026-11-24T22:00:00Z", "2026-11-25T22:00:00Z", "2026-11-25T23:00:00Z", "2026-11-26T00:30:00Z").contains(instante))
+                if (!java.util.Set.of("2026-11-24T11:00:00Z", "2026-11-24T16:00:00Z", "2026-11-25T11:00:00Z", "2026-11-24T22:00:00Z", "2026-11-25T22:00:00Z", "2026-11-25T23:00:00Z", "2026-11-26T00:30:00Z").contains(instante))
                     throw new IllegalStateException("Instante fora das fases previstas do ensaio.");
                 return java.time.Instant.parse(instante);
             } catch (java.io.IOException e) {

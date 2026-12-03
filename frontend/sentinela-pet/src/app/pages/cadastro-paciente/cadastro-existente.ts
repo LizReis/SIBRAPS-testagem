@@ -26,6 +26,7 @@ import {
 })
 export class CadastroExistente implements OnDestroy {
   @Output() readonly vinculoConfirmado = new EventEmitter<void>();
+  @Output() readonly cadastroNaoLocalizado = new EventEmitter<DocumentosCadastroUnico>();
 
   readonly documentosForm = new FormGroup({
     cpf: new FormControl('', { nonNullable: true }),
@@ -108,9 +109,14 @@ export class CadastroExistente implements OnDestroy {
       error: (erro: HttpErrorResponse) => {
         this.buscando = false;
         const resultado = interpretarErroHttp(erro, { padrao: 'Não foi possível conferir o cadastro.' });
-        this.erro = resultado.tipo === 'RESOURCE_NOT_FOUND'
-          ? 'Cadastro não localizado. Para uma pessoa nova, use o formulário abaixo.'
-          : resultado.mensagem;
+        if (erro.status === 404 && erro.error?.code === 'PATIENT_NOT_FOUND') {
+          this.erro = 'Cadastro não localizado. Para uma pessoa nova, use o formulário abaixo.';
+          this.cadastroNaoLocalizado.emit(documentos);
+        } else {
+          this.erro = resultado.tipo === 'RESOURCE_NOT_FOUND'
+            ? 'Não foi possível confirmar a pesquisa de cadastro. Tente novamente.'
+            : resultado.mensagem;
+        }
         this.cdr.markForCheck();
       },
     });

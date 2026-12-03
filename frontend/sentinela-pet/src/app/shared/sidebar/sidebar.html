@@ -2,9 +2,11 @@
   <!-- Logo Space -->
   <div class="logo-container">
 
-    <span class="bi bi-people-fill logo-icon" aria-hidden="true"></span>
+    <span class="logo-icon" aria-hidden="true"><svg width="1em" height="1em" focusable="false">
+      <use href="icons/sibraps.svg#diversity_1"></use>
+    </svg></span>
 
-    <svg width="100%" viewBox="0 0 680 220" xmlns="http://www.w3.org/2000/svg">
+    <svg width="100%" viewBox="0 -12 680 106" xmlns="http://www.w3.org/2000/svg">
 
       <text x="340" y="20" text-anchor="middle" dominant-baseline="central"
         font-family="'Playfair Display', Georgia, serif" font-size="56" font-weight="700" fill="#ffffff"
@@ -26,7 +28,11 @@
   <nav class="nav-menu" aria-label="Menu principal">
     @for (item of menuItems; track item.route) {
       <a [routerLink]="item.route" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: item.route === '/inicio' }" ariaCurrentWhenActive="page" class="nav-link">
-        <span class="bi nav-icon" [ngClass]="item.icon" aria-hidden="true"></span>
+        @if (item.icon === 'bi-clipboard-exclamation') {
+          <span class="bi bi-clipboard nav-icon pendencias-icon" aria-hidden="true"><i class="bi bi-exclamation"></i></span>
+        } @else {
+          <span class="bi nav-icon" [ngClass]="item.icon" aria-hidden="true"></span>
+        }
         <span class="nav-label">{{ item.label }}</span>
       </a>
     }

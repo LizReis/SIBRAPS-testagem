@@ -1,8 +1,8 @@
 
-<main class="agenda-page">
+<main class="sibraps-page agenda-page">
   <section class="page-header">
     <div class="page-title">
-      <h1>Agenda do Dia</h1>
+      <h1 id="titulo-agenda" tabindex="-1">Agenda do Dia</h1>
       <p>Visualize e gerencie os atendimentos da unidade.</p>
     </div>
   </section>
@@ -11,23 +11,6 @@
     Carregando...
   </div>
 
-  <section *ngIf="correcao as atendimento" class="card" aria-labelledby="titulo-correcao">
-    <h2 id="titulo-correcao">{{ atendimento.situacaoReserva === 'CANCELADA' && atendimento.frequenciaAssistencial === 'NAO_REGISTRADA'
-      ? (tipoRegularizacao === 'RECUPERAR' ? 'Recuperar reserva' : 'Regularizar frequência') : 'Corrigir frequência retroativa' }} — {{ atendimento.nomePaciente }}</h2>
-    <label *ngIf="atendimento.situacaoReserva === 'CANCELADA' && atendimento.frequenciaAssistencial === 'NAO_REGISTRADA'">
-      Operação
-      <select [(ngModel)]="tipoRegularizacao">
-        <option value="RECUPERAR">Recuperar a reserva</option>
-        <option value="PRESENTE">Regularizar presença</option>
-        <option value="FALTOU">Regularizar falta</option>
-      </select>
-    </label>
-    <p *ngIf="tipoRegularizacao === 'RECUPERAR' && atendimento.situacaoReserva === 'CANCELADA' && atendimento.frequenciaAssistencial === 'NAO_REGISTRADA'">A recuperação reabre a reserva. A frequência permanece sem registro.</p>
-    <label>Justificativa<textarea [(ngModel)]="justificativa" maxlength="2000" rows="3"></textarea></label>
-    <p *ngIf="revisaoDesatualizada">Atualize a agenda e abra novamente a revisão deste atendimento para conferir os dados.</p>
-    <button type="button" (click)="correcao = undefined" [disabled]="atualizandoId === atendimento.id">Cancelar</button>
-    <button type="button" (click)="confirmarCorrecao()" [disabled]="revisaoDesatualizada || justificativa.trim().length < 10 || acoesBloqueadas">Confirmar operação</button>
-  </section>
   <div class="alert-erro" role="alert" *ngIf="erroGeral && carregandoUsuarioLogado">
     {{ erroGeral }}
   </div>
@@ -38,7 +21,7 @@
       <label class="field profissional-field">
         <span>Profissional</span>
         <div class="field-control">
-          <span class="material-symbols-outlined" aria-hidden="true">person</span>
+          <i class="bi bi-person" aria-hidden="true"></i>
           <select *ngIf="podeFiltrarProfissional" [(ngModel)]="profissionalSelecionadoId" (change)="onProfissionalAlterado()" [disabled]="carregandoProfissionais">
             <option [ngValue]="null">Todos os profissionais</option>
             <option *ngFor="let profissional of profissionais" [value]="profissional.idPublico">{{ profissional.nome }}</option>
@@ -87,27 +70,28 @@
 
         <section class="day-view" *ngIf="!carregando && visualizacao === 'dia' && agendamentos.length > 0">
 
-          <div class="hour-block" *ngFor="let bloco of blocosHorariosDia" [class.current-hour]="mostrarIndicadorAtual && bloco.hora === horaAtualBloco">
+          <div class="hour-block" *ngFor="let bloco of blocosHorariosDia; trackBy: identificarBloco" [class.current-hour]="mostrarIndicadorAtual && bloco.hora === horaAtualBloco">
             <div class="time-label">{{ bloco.label }}</div>
             <div class="hour-content">
               <div class="now-line" *ngIf="mostrarIndicadorAtual && bloco.hora === horaAtualBloco" [style.top.%]="posicaoIndicadorAtualPercentual"><span>{{ formatarHora(horarioAtual.toTimeString()) }}</span></div>
 
-              <article class="appointment-card" *ngFor="let a of bloco.agendamentos" [attr.aria-busy]="atualizandoId === a.id">
+              <article class="appointment-card" *ngFor="let a of bloco.agendamentos; trackBy: identificarEvento" [attr.aria-busy]="atualizandoId === a.id">
                 <div class="appointment-time">{{ formatarHora(a.horaAtendimento) }}</div>
                 <div class="appointment-main">
                   <strong>{{ a.nomePaciente }}</strong>
                   <span class="appointment-meta-text">{{ labelTipoAcompanhamento(a.tipoAcompanhamento) }}<ng-container *ngIf="podeFiltrarProfissional"> — {{ a.nomeProfissional }}</ng-container></span>
-                  <span class="badge" *ngIf="contratoExperimental">Reserva: {{ rotuloReserva(a.situacaoReserva) }}</span>
-                  <span class="badge" *ngIf="contratoExperimental">Frequência: {{ rotuloFrequencia(a.frequenciaAssistencial) }}</span>
+                  <ng-container *ngIf="contratoExperimental">
+                    <ng-container *ngTemplateOutlet="situacaoCanonica; context: {$implicit: a}"></ng-container>
+                  </ng-container>
                   <small *ngIf="a.migracaoPendente">Requer conferência</small>
-                  <span *ngIf="!contratoExperimental" class="badge" [ngClass]="[classeSituacao(a.situacaoAtendimento), classePadraoSituacao(a.situacaoAtendimento)]" [attr.title]="descricaoSituacao(a.situacaoAtendimento) || null">{{ labelSituacao(a.situacaoAtendimento) }}</span>
+                  <span *ngIf="!contratoExperimental" class="badge badge-status" [attr.title]="descricaoSituacao(a.situacaoAtendimento) || null"><i class="status-swatch" aria-hidden="true" [ngClass]="[classeSituacao(a.situacaoAtendimento), classePadraoSituacao(a.situacaoAtendimento)]"></i>{{ labelSituacao(a.situacaoAtendimento) }}</span>
                 </div>
                 <div class="appointment-actions" *ngIf="possuiAcoes(a)">
                   <button type="button" class="action-btn action-presente" *ngIf="podeRegistrarFrequencia(a)" (click)="registrarPresenca(a)" [disabled]="acoesBloqueadas" [attr.aria-label]="'Registrar presença de ' + a.nomePaciente">Presente</button>
                   <button type="button" class="action-btn action-faltou" *ngIf="podeRegistrarFrequencia(a)" (click)="registrarFalta(a)" [disabled]="acoesBloqueadas" [attr.aria-label]="'Registrar falta de ' + a.nomePaciente">Faltou</button>
-                  <button type="button" class="action-btn action-presente" *ngIf="podeCorrigirFrequencia(a)" (click)="corrigirFrequencia(a)" [disabled]="acoesBloqueadas"><i class="bi bi-pencil"></i> Corrigir para {{ (contratoExperimental ? a.frequenciaAssistencial : a.situacaoAtendimento) === 'PRESENTE' ? 'Faltou' : 'Presente' }}</button>
+                  <button type="button" class="action-btn action-presente" *ngIf="podeCorrigirFrequencia(a)" [attr.data-acao-correcao]="a.id" (click)="corrigirFrequencia(a, $event)" [disabled]="acoesBloqueadas"><i class="bi bi-pencil"></i> Corrigir para {{ (contratoExperimental ? a.frequenciaAssistencial : a.situacaoAtendimento) === 'PRESENTE' ? 'Faltou' : 'Presente' }}</button>
                   <button type="button" class="action-btn" *ngIf="podeCancelar(a)" (click)="cancelarReserva(a)" [disabled]="acoesBloqueadas">Cancelar reserva</button>
-                  <button type="button" class="action-btn" *ngIf="podeRegularizar(a)" (click)="corrigirFrequencia(a)" [disabled]="acoesBloqueadas">Regularizar</button>
+                  <button type="button" class="action-btn" *ngIf="podeRegularizar(a)" [attr.data-acao-correcao]="a.id" (click)="corrigirFrequencia(a, $event)" [disabled]="acoesBloqueadas">Regularizar</button>
                   <button type="button" class="action-btn action-remarcar" *ngIf="podeRemarcar(a)" (click)="remarcar(a)" [disabled]="acoesBloqueadas" [attr.aria-label]="'Remarcar atendimento de ' + a.nomePaciente" title="Remarcar atendimento"><span class="material-symbols-outlined" aria-hidden="true">event_repeat</span> Remarcar</button>
                 </div>
               </article>
@@ -116,29 +100,30 @@
         </section>
 
         <section class="week-view" *ngIf="!carregando && visualizacao === 'semana' && agendamentos.length > 0">
-          <article class="week-day-row" *ngFor="let dia of diasDaSemana" [class.selected-day]="dia.iso === dataSelecionada" [class.today-day]="dia.iso === formatarDataISO(horarioAtual)">
+          <article class="week-day-row" *ngFor="let dia of diasDaSemana; trackBy: identificarDia" [class.selected-day]="dia.iso === dataSelecionada" [class.today-day]="dia.iso === formatarDataISO(horarioAtual)">
             <header class="week-day-header">
               <div><h3>{{ dia.titulo }}</h3><span>{{ dia.subtitulo }}</span></div>
               <strong>{{ dia.agendamentos.length }} atendimento{{ dia.agendamentos.length === 1 ? '' : 's' }}</strong>
             </header>
             <p class="mini-empty" *ngIf="dia.agendamentos.length === 0">Sem atendimentos</p>
             <div class="week-day-appointments" *ngIf="dia.agendamentos.length > 0">
-              <article class="appointment-card week-appointment" *ngFor="let a of dia.agendamentos" [attr.aria-busy]="atualizandoId === a.id">
+              <article class="appointment-card week-appointment" *ngFor="let a of dia.agendamentos; trackBy: identificarEvento" [attr.aria-busy]="atualizandoId === a.id">
                 <div class="appointment-time">{{ formatarHora(a.horaAtendimento) }}</div>
                 <div class="appointment-main">
                   <strong>{{ a.nomePaciente }}</strong>
                   <span class="appointment-meta-text">{{ labelTipoAcompanhamento(a.tipoAcompanhamento) }}<ng-container *ngIf="podeFiltrarProfissional"> — {{ a.nomeProfissional }}</ng-container></span>
-                  <span class="badge" *ngIf="contratoExperimental">Reserva: {{ rotuloReserva(a.situacaoReserva) }}</span>
-                  <span class="badge" *ngIf="contratoExperimental">Frequência: {{ rotuloFrequencia(a.frequenciaAssistencial) }}</span>
+                  <ng-container *ngIf="contratoExperimental">
+                    <ng-container *ngTemplateOutlet="situacaoCanonica; context: {$implicit: a}"></ng-container>
+                  </ng-container>
                   <small *ngIf="a.migracaoPendente">Requer conferência</small>
-                  <span *ngIf="!contratoExperimental" class="badge" [ngClass]="[classeSituacao(a.situacaoAtendimento), classePadraoSituacao(a.situacaoAtendimento)]" [attr.title]="descricaoSituacao(a.situacaoAtendimento) || null">{{ labelSituacao(a.situacaoAtendimento) }}</span>
+                  <span *ngIf="!contratoExperimental" class="badge badge-status" [attr.title]="descricaoSituacao(a.situacaoAtendimento) || null"><i class="status-swatch" aria-hidden="true" [ngClass]="[classeSituacao(a.situacaoAtendimento), classePadraoSituacao(a.situacaoAtendimento)]"></i>{{ labelSituacao(a.situacaoAtendimento) }}</span>
                 </div>
                 <div class="appointment-actions" *ngIf="possuiAcoes(a)">
                   <button type="button" class="action-btn action-presente" *ngIf="podeRegistrarFrequencia(a)" (click)="registrarPresenca(a)" [disabled]="acoesBloqueadas">Presente</button>
                   <button type="button" class="action-btn action-faltou" *ngIf="podeRegistrarFrequencia(a)" (click)="registrarFalta(a)" [disabled]="acoesBloqueadas">Faltou</button>
-                  <button type="button" class="action-btn action-presente" *ngIf="podeCorrigirFrequencia(a)" (click)="corrigirFrequencia(a)" [disabled]="acoesBloqueadas"><i class="bi bi-pencil"></i> Corrigir para {{ (contratoExperimental ? a.frequenciaAssistencial : a.situacaoAtendimento) === 'PRESENTE' ? 'Faltou' : 'Presente' }}</button>
+                  <button type="button" class="action-btn action-presente" *ngIf="podeCorrigirFrequencia(a)" [attr.data-acao-correcao]="a.id" (click)="corrigirFrequencia(a, $event)" [disabled]="acoesBloqueadas"><i class="bi bi-pencil"></i> Corrigir para {{ (contratoExperimental ? a.frequenciaAssistencial : a.situacaoAtendimento) === 'PRESENTE' ? 'Faltou' : 'Presente' }}</button>
                   <button type="button" class="action-btn" *ngIf="podeCancelar(a)" (click)="cancelarReserva(a)" [disabled]="acoesBloqueadas">Cancelar reserva</button>
-                  <button type="button" class="action-btn" *ngIf="podeRegularizar(a)" (click)="corrigirFrequencia(a)" [disabled]="acoesBloqueadas">Regularizar</button>
+                  <button type="button" class="action-btn" *ngIf="podeRegularizar(a)" [attr.data-acao-correcao]="a.id" (click)="corrigirFrequencia(a, $event)" [disabled]="acoesBloqueadas">Regularizar</button>
                   <button type="button" class="action-btn action-remarcar" *ngIf="podeRemarcar(a)" (click)="remarcar(a)" [disabled]="acoesBloqueadas" [attr.aria-label]="'Remarcar atendimento de ' + a.nomePaciente"><span class="material-symbols-outlined" aria-hidden="true">event_repeat</span> Remarcar</button>
                 </div>
               </article>
@@ -148,11 +133,11 @@
 
         <section class="month-view" *ngIf="!carregando && visualizacao === 'mes' && agendamentos.length > 0">
           <div class="month-weekdays"><span *ngFor="let d of diasSemanaCurtos">{{ d }}</span></div>
-          <button type="button" class="month-cell" *ngFor="let dia of gradeMes" [class.outside]="dia.foraDoMes" [class.selected]="dia.selecionado" (click)="selecionarDiaDoMes(dia.iso)">
+          <button type="button" class="month-cell" *ngFor="let dia of gradeMes; trackBy: identificarDia" [class.outside]="dia.foraDoMes" [class.selected]="dia.selecionado" (click)="selecionarDiaDoMes(dia.iso)">
             <strong>{{ dia.dia }}</strong>
             <span class="count" *ngIf="dia.agendamentos.length">{{ dia.agendamentos.length }} atendimento{{ dia.agendamentos.length === 1 ? '' : 's' }}</span>
-            <span class="month-item" *ngFor="let a of dia.agendamentos.slice(0, 2)"><i *ngIf="!contratoExperimental" [ngClass]="[classeSituacao(a.situacaoAtendimento), classePadraoSituacao(a.situacaoAtendimento)]"></i>{{ formatarHora(a.horaAtendimento) }} {{ a.nomePaciente }}
-              <small *ngIf="contratoExperimental">Reserva: {{ rotuloReserva(a.situacaoReserva) }} · Frequência: {{ rotuloFrequencia(a.frequenciaAssistencial) }}</small></span>
+            <span class="month-item" *ngFor="let a of dia.agendamentos.slice(0, 2); trackBy: identificarEvento"><i *ngIf="!contratoExperimental" [ngClass]="[classeSituacao(a.situacaoAtendimento), classePadraoSituacao(a.situacaoAtendimento)]"></i>{{ formatarHora(a.horaAtendimento) }} {{ a.nomePaciente }}
+              <ng-container *ngIf="contratoExperimental"><ng-container *ngTemplateOutlet="situacaoCanonica; context: {$implicit: a}"></ng-container></ng-container></span>
             <span class="more-count" *ngIf="dia.agendamentos.length > 2">+{{ dia.agendamentos.length - 2 }} atendimentos</span>
           </button>
         </section>
@@ -162,22 +147,86 @@
         <section class="card calendar-card">
           <header><button type="button" (click)="mudarMesCalendario(-1)" aria-label="Mês anterior">‹</button><h2>{{ formatarMesAno(mesCalendario) }}</h2><button type="button" (click)="mudarMesCalendario(1)" aria-label="Próximo mês">›</button></header>
           <div class="calendar-weekdays"><span *ngFor="let d of diasSemanaCurtos">{{ d }}</span></div>
-          <button type="button" class="calendar-day" *ngFor="let dia of calendario" [class.outside]="dia.foraDoMes" [class.today]="dia.hoje" [class.selected]="dia.selecionado" [attr.aria-label]="dia.selecionado ? 'Data selecionada ' + dia.iso : 'Selecionar ' + dia.iso" (click)="selecionarData(dia.iso)">{{ dia.dia }}</button>
+          <button type="button" class="calendar-day" *ngFor="let dia of calendario; trackBy: identificarDia" [class.outside]="dia.foraDoMes" [class.today]="dia.hoje" [class.selected]="dia.selecionado" [attr.aria-label]="dia.selecionado ? 'Data selecionada ' + dia.iso : 'Selecionar ' + dia.iso" (click)="selecionarData(dia.iso)">{{ dia.dia }}</button>
         </section>
 
         <section class="card summary-card">
           <h2>{{ resumoTitulo }}</h2>
           <div class="summary-line total"><span>Total de atendimentos</span><strong>{{ agendamentos.length }}</strong></div>
           <div class="summary-divider" aria-hidden="true"></div>
-          <div class="summary-line" *ngFor="let item of (contratoExperimental ? resumoCanonico : resumoSituacoesCompleto)"><span>{{ item.label }}</span><strong>{{ item.total }}</strong></div>
+          @for (item of (contratoExperimental ? resumoCanonico : resumoSituacoesCompleto); track item.label) {
+            <div class="summary-line"><span><i class="status-swatch" aria-hidden="true" [ngClass]="item.classes"></i>{{ item.label }}</span><strong>{{ item.total }}</strong></div>
+          }
         </section>
 
-        <section *ngIf="!contratoExperimental" class="card legend-card">
+        <section class="card legend-card">
           <h2>Legenda</h2>
-          <div class="legend-item" *ngFor="let situacao of situacoesLegenda" [attr.title]="descricaoSituacao(situacao) || null"><i [ngClass]="[classeSituacao(situacao), classePadraoSituacao(situacao)]"></i><span>{{ labelSituacao(situacao) }}</span></div>
+          <ul>
+            @for (item of legendaVisual; track item.label) {
+              <li class="legend-item" [attr.title]="item.descricao || null"><i class="status-swatch" aria-hidden="true" [ngClass]="item.classes"></i><span>{{ item.label }}</span></li>
+            }
+          </ul>
         </section>
       </aside>
     </section>
   </ng-container>
 
 </main>
+
+
+<ng-template #situacaoCanonica let-agendamento>
+  <span class="badge badge-status"><i class="status-swatch" aria-hidden="true" [ngClass]="classesReserva(agendamento.situacaoReserva)"></i>Reserva: {{ rotuloReserva(agendamento.situacaoReserva) }}</span>
+  <small *ngIf="agendamento.motivoCancelamento">{{ textoUsuarioAssistencial(agendamento.motivoCancelamento) }}</small>
+  <small *ngIf="agendamento.frequenciaEmRevisaoObito">Frequência em revisão por óbito</small>
+  <span class="badge badge-status"><i class="status-swatch" aria-hidden="true" [ngClass]="classesFrequencia(agendamento.frequenciaAssistencial)"></i>Frequência: {{ rotuloFrequencia(agendamento.frequenciaAssistencial) }}</span>
+</ng-template>
+
+<dialog *ngIf="correcao as atendimento" [appDialog]="gatilhoCorrecao" class="ui-dialog"
+  aria-labelledby="titulo-correcao" [attr.aria-busy]="atualizandoId === atendimento.id" (cancel)="fecharCorrecao($event)">
+  <header>
+    <span class="ui-dialog-icon" aria-hidden="true"><i class="bi bi-pencil"></i></span>
+    <div><h2 id="titulo-correcao">{{ podeRegularizar(atendimento) ? 'Regularizar atendimento cancelado' : 'Correção de frequência' }}</h2>
+      <p>{{ atendimento.nomePaciente }}</p></div>
+  </header>
+  <form (ngSubmit)="confirmarCorrecao()">
+    <div class="ui-dialog-body">
+      <dl class="ui-dialog-fields resumo-correcao">
+        <div><dt>Profissional responsável</dt><dd>{{ atendimento.nomeProfissional }}</dd></div>
+        <div><dt>Data e horário</dt><dd>{{ atendimento.dataAgendamento | date:'dd/MM/yyyy' }} às {{ atendimento.horaAtendimento.slice(0, 5) }}</dd></div>
+      </dl>
+      <ng-container *ngIf="podeRegularizar(atendimento); else transicao">
+        <label>Operação
+          <select name="operacao" [(ngModel)]="tipoRegularizacao" [disabled]="atualizandoId !== null">
+            <option value="RECUPERAR">Recuperar a reserva</option>
+            <option value="PRESENTE">Regularizar presença</option>
+            <option value="FALTOU">Regularizar falta</option>
+          </select>
+        </label>
+        <p *ngIf="tipoRegularizacao === 'RECUPERAR'" class="ui-dialog-note">A recuperação reabre a reserva. A frequência permanece sem registro.</p>
+      </ng-container>
+      <ng-template #transicao>
+        <div class="transicao-correcao" aria-label="Alteração da frequência">
+          <span><small>Registrada</small><i class="status-swatch" aria-hidden="true" [ngClass]="classesFrequencia(atendimento.frequenciaAssistencial)"></i> {{ rotuloFrequencia(atendimento.frequenciaAssistencial) }}</span>
+          <i class="bi bi-arrow-right" aria-hidden="true"></i>
+          <span><small>Após a correção</small><i class="status-swatch" aria-hidden="true" [ngClass]="classesFrequencia(destinoFrequencia)"></i> {{ rotuloFrequencia(destinoFrequencia) }}</span>
+        </div>
+      </ng-template>
+      <label>Justificativa
+        <textarea name="justificativa" [(ngModel)]="justificativa" minlength="10" maxlength="2000" rows="3" required
+          aria-describedby="ajuda-correcao" [disabled]="atualizandoId !== null" autofocus></textarea>
+      </label>
+      <small id="ajuda-correcao">Informe ao menos 10 caracteres.</small>
+      <p *ngIf="erroCorrecao" class="ui-dialog-error" role="alert">{{ erroCorrecao }}</p>
+      <div *ngIf="revisaoDesatualizada" class="ui-dialog-note">
+        <p>Confira os dados atuais do atendimento antes de tentar novamente.</p>
+        <button type="button" (click)="fecharCorrecao(); tentarNovamente()">Atualizar agenda</button>
+      </div>
+    </div>
+    <footer>
+      <button type="button" (click)="fecharCorrecao()" [disabled]="atualizandoId !== null">Cancelar</button>
+      <button type="submit" class="primary" [disabled]="revisaoDesatualizada || justificativa.trim().length < 10 || acoesBloqueadas">
+        {{ atualizandoId === atendimento.id ? 'Confirmando…' : podeRegularizar(atendimento) ? 'Confirmar operação' : 'Confirmar correção' }}
+      </button>
+    </footer>
+  </form>
+</dialog>

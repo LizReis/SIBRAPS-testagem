@@ -53,6 +53,7 @@ export interface PacientePayload {
   situacaoRua: boolean;
   tipoAcompanhamento: string | null;
   unidade?: string;
+  nomeUnidade?: string | null;
   local?: VersoesPacienteLocal;
   indicadoresLocais?: IndicadoresLocais;
 
@@ -73,12 +74,12 @@ export interface UsuarioReferencia {
 }
 
 export type PacienteSelecao = Pick<PacientePayload, 'idPublico' | 'nome' | 'cpf' | 'cns' | 'dataNascimento' | 'statusPaciente' | 'tipoAcompanhamento'>;
-export interface PacienteLista extends Pick<PacientePayload, 'idPublico'|'nome'|'cpf'|'cns'|'dataNascimento'|'countFaltas'|'dataUltimaPresenca'|'statusPaciente'|'tipoAcompanhamento'> { unidade?: string; vinculo?: string; ultimaPresencaConclusiva?: boolean; revisaoNecessaria?: boolean; classificacaoRisco: string | null; }
+export interface PacienteLista extends Pick<PacientePayload, 'idPublico'|'nome'|'cpf'|'cns'|'dataNascimento'|'countFaltas'|'dataUltimaPresenca'|'statusPaciente'|'tipoAcompanhamento'> { unidade?: string; nomeUnidade?: string | null; vinculo?: string; ultimaPresencaConclusiva?: boolean; revisaoNecessaria?: boolean; classificacaoRisco: string | null; }
 export interface PacientePesquisa { resumo: { pacientesAtivos:number; emAtencao:number; buscaAtiva:number; semPresencaRecente:number; estadoNaoConfirmado?:number; semPresencaIndeterminada?:number }; pacientes:PacienteLista[]; paginaAtual:number; tamanhoPagina:number; totalRegistros:number; totalPaginas:number; }
 export interface ProximoAgendamento { id:number; data:string; hora:string; situacao:string }
 export interface PacienteDetalhe { paciente:PacientePayload; referenciaInconclusiva?: boolean; classificacaoRisco:string|null; proximoAgendamento?:ProximoAgendamento; atencaoNecessaria:string }
-export type AgendamentoPaciente = Pick<AgendamentoDTO, 'id' | 'dataAgendamento' | 'horaAtendimento' | 'nomeProfissional'
-  | 'tipoAcompanhamento' | 'situacaoAtendimento' | 'situacaoReserva' | 'frequenciaAssistencial' | 'migracaoPendente'>;
+export type AgendamentoPaciente = Pick<AgendamentoDTO, 'id' | 'usuarioId' | 'dataAgendamento' | 'horaAtendimento' | 'nomeProfissional'
+  | 'tipoAcompanhamento' | 'situacaoAtendimento' | 'situacaoReserva' | 'frequenciaAssistencial' | 'migracaoPendente' | 'motivoCancelamento' | 'frequenciaEmRevisaoObito'>;
 
 export interface FieldMessage {
   fieldName: string;
@@ -111,6 +112,7 @@ export interface HistoricoPacienteEvento {
   numeroFaltaConsecutiva?: number;
   sessaoId?: number;
   desconsiderado?: boolean;
+  emRevisaoObito?: boolean;
   origemCorrigida?: boolean;
 }
 
@@ -151,6 +153,7 @@ function linhaLocal(paciente: PacienteLocal): PacienteLista {
     cns: paciente.cns ?? '',
     dataNascimento: paciente.dataNascimento,
     unidade: paciente.unidade,
+    nomeUnidade: paciente.nomeUnidade,
     dataUltimaPresenca: paciente.indicadores.ultimaPresencaConclusiva ? paciente.indicadores.dataUltimaPresenca ?? undefined : undefined,
   };
 }
@@ -310,7 +313,7 @@ export class PacienteService {
       classificacaoAtual: p.paciente.indicadores.classificacaoRisco,
       tipoAcompanhamento: p.paciente.indicadores.tipoAcompanhamento ?? 'Não confirmado',
       ultimaPresencaConclusiva: p.paciente.indicadores.ultimaPresencaConclusiva,
-      unidadeLocal: p.paciente.unidade,
+      unidadeLocal: p.paciente.nomeUnidade || 'Nome da unidade indisponível',
       dataUltimaPresenca: p.paciente.indicadores.ultimaPresencaConclusiva
         ? p.paciente.indicadores.dataUltimaPresenca ?? undefined : undefined,
       atendimentosDesconsiderados: p.atendimentosDesconsiderados ?? [],
@@ -322,7 +325,7 @@ export class PacienteService {
       historicoLocalRequerConferencia: p.historicoLocalRequerConferencia,
       sessoesLocais: p.sessoes,
       eventos: p.historico.map(evento => ({ ...evento, titulo: evento.tipo.replaceAll('_', ' '),
-        situacaoAtendimento: evento.situacao ?? undefined, nomeUnidade: evento.unidadeOrigem })),
+        situacaoAtendimento: evento.situacao ?? undefined, nomeUnidade: p.paciente.nomeUnidade ?? undefined })),
     })));
     return this.http.get<HistoricoPacientePayload>(
       `${this.apiUrl}/${idPublico}/historico`,

@@ -1,0 +1,13 @@
+:host { display: block; }
+.obito-card { display: grid; gap: .8rem; }
+.obito-card h2 { color: #172b4d; font-size: 1.1rem; font-weight: 750; }
+.obito-card dt { color: #475569; font-size: .875rem; }
+.obito-card dd { font-weight: 650; }
+.obito-card dl { display: grid; gap: .65rem; }
+.obito-card summary { cursor: pointer; color: #00428f; }
+.obito-card ul { display: grid; gap: .6rem; padding: .65rem 0 0 1.1rem; }
+.obito-card li { overflow-wrap: anywhere; }
+.obito-status { color: #78350f; font-weight: 700; }
+.obito-acao { justify-self: start; min-height: 2.75rem; padding: .5rem .75rem; border: 1px solid #b5c8e2; border-radius: .55rem; background: #f0f6ff; color: #00428f; font: inherit; font-weight: 700; cursor: pointer; }
+
+.obito-dialog footer { position: sticky; inset-block-end: 0; }

@@ -4,11 +4,6 @@
   color: #102033;
 }
 
-.container {
-  max-width: 1280px;
-  margin: auto;
-  padding: 30px;
-}
 
 .page-header,
 .page-title,
@@ -218,9 +213,7 @@ button:focus-visible {
 
 /* Celular */
 @media (max-width: 600px) {
-  .container {
-    padding: 16px;
-  }
+
 
   .page-header {
     align-items: flex-start;
@@ -236,3 +229,5 @@ button:focus-visible {
     flex: 1;
   }
 }
+
+#form-novo-paciente, app-cadastro-existente { max-inline-size: 78rem; }

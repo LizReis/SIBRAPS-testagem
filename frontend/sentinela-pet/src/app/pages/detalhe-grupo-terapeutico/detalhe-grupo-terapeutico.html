@@ -1,11 +1,11 @@
-<main class="detail-page">
+<main class="sibraps-page detail-page">
   <a class="back" routerLink="/grupos-terapeuticos"><i class="bi bi-arrow-left" aria-hidden="true"></i> Voltar para Grupos Terapêuticos</a>
   @if (carregando) { <div class="state">Carregando grupo terapêutico...</div> }
   @if (erro && !confirmandoCorrecao && !participanteParaRemover && !novaSessaoAberta) { <div class="message error" role="alert">{{ erro }} <button type="button" (click)="carregar()">Atualizar dados</button></div> }
   @if (sucesso) { <div class="message success" role="status">{{ sucesso }}</div> }
   @if (!carregando && grupo && sessao) {
     <header class="page-header"><div><h1>Gerenciar grupo terapêutico</h1><p>Acompanhe a sessão, gerencie os inscritos e registre a ocorrência do grupo.</p></div>
-      <div class="header-actions"><button type="button" class="edit-button" *ngIf="grupo.ativo && usuarioAtual" (click)="novaSessaoAberta = true; erro = ''">Adicionar sessão</button><a *ngIf="podeGerirGrupo" class="edit-button" [routerLink]="['/grupos-terapeuticos/editar', grupoId]" [queryParams]="{sessao: sessaoId, data: sessao.dataSessao}"><i class="bi bi-pencil" aria-hidden="true"></i> Editar grupo</a><span class="status" [class]="'status '+sessao.statusExibicao.toLowerCase()"><i class="bi bi-calendar-check" aria-hidden="true"></i>{{ statusLabel() }}</span></div>
+      <div class="header-actions"><button type="button" class="edit-button" *ngIf="grupo.ativo && usuarioAtual" (click)="abrirNovaSessao($event)">Adicionar sessão</button><a *ngIf="podeGerirGrupo" class="edit-button" [routerLink]="['/grupos-terapeuticos/editar', grupoId]" [queryParams]="{sessao: sessaoId, data: sessao.dataSessao}"><i class="bi bi-pencil" aria-hidden="true"></i> Editar grupo</a><span class="status" [class]="'status '+sessao.statusExibicao.toLowerCase()"><i class="bi bi-calendar-check" aria-hidden="true"></i>{{ statusLabel() }}</span></div>
     </header>
 
     <section class="hero card" aria-label="Resumo do grupo">
@@ -49,15 +49,15 @@
     @if (aba === 'visao-geral') { <section role="tabpanel">
       <div class="metrics"><article><i class="bi bi-people" aria-hidden="true"></i><span><small>INSCRITOS</small><strong>{{ sessao.quantidadeParticipantes }}</strong></span></article><article><i class="bi bi-check-circle" aria-hidden="true"></i><span><small>PRESENÇAS CONFIRMADAS</small><strong>{{ sessao.status === 'REALIZADA' && !autoriaInconclusiva ? sessao.quantidadePresencasConfirmadas : 'Não confirmadas' }}</strong></span></article><article><i class="bi bi-person-x" aria-hidden="true"></i><span><small>FALTAS REGISTRADAS</small><strong>{{ faltas ?? "Não confirmadas" }}</strong></span></article><article><i class="bi bi-calendar-event" aria-hidden="true"></i><span><small>PRÓXIMA SESSÃO</small><strong>Não disponível</strong></span></article></div>
       <div class="info-grid"><article class="card info"><h2><i class="bi bi-info-circle" aria-hidden="true"></i> Informações do grupo</h2><dl><div><dt>Tema</dt><dd>{{ grupo.tema }}</dd></div><div><dt>Coordenador</dt><dd>{{ grupo.nomeCoordenador }}</dd></div><div><dt>Recorrência</dt><dd>{{ recorrenciaLabel() }}</dd></div><div><dt>Repetir até</dt><dd>{{ grupo.recorrencia === 'UNICA' ? 'Não se aplica' : (grupo.dataFimRecorrencia ? formatarData(grupo.dataFimRecorrencia) : 'Não informado') }}</dd></div></dl></article>
-      <article class="card info"><h2><i class="bi bi-calendar3" aria-hidden="true"></i> Sessão selecionada</h2><dl><div><dt>Data</dt><dd>{{ formatarData(sessao.dataSessao) }}</dd></div><div><dt>Horário</dt><dd>{{ sessao.horario.slice(0,5) }}</dd></div><div><dt>Status</dt><dd>{{ statusLabel() }}</dd></div>@if (sessao.status === 'CANCELADA' && sessao.motivoCancelamento) { <div><dt>Motivo do cancelamento</dt><dd>{{ sessao.motivoCancelamento }}</dd></div> }</dl></article></div>
+      <article class="card info"><h2><i class="bi bi-calendar3" aria-hidden="true"></i> Sessão selecionada</h2><dl><div><dt>Data</dt><dd>{{ formatarData(sessao.dataSessao) }}</dd></div><div><dt>Horário</dt><dd>{{ sessao.horario.slice(0,5) }}</dd></div><div><dt>Status</dt><dd>{{ statusLabel() }}</dd></div>@if (sessao.status === 'CANCELADA' && sessao.motivoCancelamento) { <div><dt>Motivo do cancelamento</dt><dd>{{ textoUsuarioAssistencial(sessao.motivoCancelamento) }}</dd></div> }</dl></article></div>
       <article class="card quick"><h2><i class="bi bi-lightning" aria-hidden="true"></i> Ações rápidas</h2><div><button (click)="selecionarAba('participantes')"><i class="bi bi-person-plus" aria-hidden="true"></i> Gerenciar participantes</button><button (click)="selecionarAba('ocorrencia')"><i class="bi bi-clipboard-check" aria-hidden="true"></i> {{ podeCancelarSessao ? 'Registrar ocorrência' : 'Ver ocorrência' }}</button></div></article>
     </section> }
 
     @if (aba === 'participantes') { <section class="participants-grid" role="tabpanel">
-      <article class="card panel"><h2><i class="bi bi-people" aria-hidden="true"></i> Participantes do grupo</h2><p>Gerencie os pacientes inscritos na série.</p><label class="search"><span class="sr-only">Buscar participante</span><i class="bi bi-search" aria-hidden="true"></i><input [(ngModel)]="buscaParticipante" placeholder="Buscar participante..."></label>
+      <article class="card panel"><h2><i class="bi bi-people" aria-hidden="true"></i> Participantes do grupo</h2><p>Gerencie os usuários inscritos na série.</p><label class="search"><span class="sr-only">Buscar participante</span><i class="bi bi-search" aria-hidden="true"></i><input [(ngModel)]="buscaParticipante" placeholder="Buscar participante..."></label>
         <div class="people">@for (p of participantesFiltrados; track p.pacienteId) { <div class="person"><span class="avatar">{{ iniciais(p.nomePaciente) }}</span><span><strong>{{ p.nomePaciente }}</strong><small>{{ p.quantidadeSessoesRegistradas }} sessões registradas @if(p.percentualPresenca !== null) { • {{ p.percentualPresenca | number:'1.0-2' }}% presença }</small></span>@if (podeExecutarAcoesClinicas && p.possuiInscricaoFutura) { <button class="remove" [disabled]="salvando || sessaoDesatualizada" (click)="prepararRemocao(p, false)"><i class="bi bi-person-dash" aria-hidden="true"></i> Remover do grupo</button> }</div> } @empty { <p class="empty">Nenhum participante encontrado.</p> }</div>
       </article>
-      <article class="card panel"><h2>Inscrever paciente</h2>
+      <article class="card panel"><h2>Inscrever usuário</h2>
       @if (!podeExecutarAcoesClinicas && !podeEditarSessao) { <p class="notice">Inscrição indisponível para o perfil ou estado desta sessão.</p> } @else {
         <label>Alcance da inscrição
           <select [(ngModel)]="modoInscricao" [disabled]="salvando">
@@ -66,9 +66,9 @@
             @if (podeEditarSessao) { <option value="SESSAO">Somente esta sessão</option> }
           </select>
         </label>
-        <fieldset><legend><b>1</b> Selecionar paciente</legend><div class="patient-search"><input [(ngModel)]="termoPaciente" (keyup.enter)="pesquisarPaciente()" placeholder="Nome, CPF ou CNS"><button (click)="pesquisarPaciente()" [disabled]="buscandoPacientes">Buscar</button></div>
+        <fieldset><legend><b>1</b> Selecionar usuário</legend><div class="patient-search"><input [(ngModel)]="termoPaciente" (keyup.enter)="pesquisarPaciente()" placeholder="Nome, CPF ou CNS"><button (click)="pesquisarPaciente()" [disabled]="buscandoPacientes">Buscar</button></div>
           @if (pacienteSelecionado) { <div class="selected"><span class="avatar">{{ iniciais(pacienteSelecionado.nome) }}</span><strong>{{ pacienteSelecionado.nome }}</strong></div> }
-          @for (p of pacientesEncontrados; track p.idPublico) { <button class="result" (click)="selecionarPaciente(p)">{{ p.nome }}</button> } @empty { @if (termoPaciente && !buscandoPacientes && !pacienteSelecionado) { <p class="empty">Nenhum paciente ativo disponível.</p> } }
+          @for (p of pacientesEncontrados; track p.idPublico) { <button class="result" (click)="selecionarPaciente(p)">{{ p.nome }}</button> } @empty { @if (termoPaciente && !buscandoPacientes && !pacienteSelecionado) { <p class="empty">Nenhum usuário ativo disponível.</p> } }
         </fieldset>
         @if (pacienteSelecionado && modoInscricao === 'RETROATIVA' && possuiSessaoRealizada) { <fieldset><legend><b>3</b> Frequência nas sessões anteriores</legend><p>Obrigatória para sessões realizadas.</p>
           @for (s of sessoesRetroativas; track s.sessaoId) { <div class="past-session"><span>{{ formatarData(s.data) }} • {{ s.horario.slice(0,5) }}</span>@if (s.status === 'CANCELADA') { <em>Sessão cancelada • sem falta</em> } @else if (s.necessitaFrequencia) { <div><button [class.chosen]="frequenciasRetroativas[s.sessaoId]==='PRESENTE'" (click)="frequenciasRetroativas[s.sessaoId]='PRESENTE'">Presente</button><button [class.absent]="frequenciasRetroativas[s.sessaoId]==='FALTOU'" (click)="frequenciasRetroativas[s.sessaoId]='FALTOU'">Faltou</button></div> } @else { <em>Frequência não aplicável</em> }</div> }
@@ -95,17 +95,20 @@
           <p>Salvar uma frequência provisória mantém a ocorrência pendente.</p></div></header>
         @if (sessao.status === 'CANCELADA') {
           <p class="notice">Sessão cancelada. Nenhuma falta foi atribuída.</p>
-          @if (sessao.motivoCancelamento) { <p>Motivo: {{ sessao.motivoCancelamento }}</p> }
+          @if (sessao.motivoCancelamento) { <p>Motivo: {{ textoUsuarioAssistencial(sessao.motivoCancelamento) }}</p> }
         } @else {
           @for (p of sessao.participantes; track p.pacienteId) {
             <div class="person">
               <span class="avatar">{{ iniciais(p.nomePaciente) }}</span>
               <span><strong>{{ p.nomePaciente }}</strong><small>{{ labelFrequencia(p) }}</small>
+                @if (p.frequenciaEmRevisaoObito) { <small>Frequência em revisão por óbito</small> }
+                @if (p.frequenciaDesconsideradaObito) { <small>Contribuição desconsiderada em revisão de óbito</small> }
+                @if (p.encerradaPorObito) { <small>Participação encerrada por óbito</small> }
                 @if ((podeGravarProvisoria || editandoFrequencia) && temRascunho(p)) {
                   <small>Rascunho: {{ frequencias[p.pacienteId] === 'PRESENTE' ? 'Presente' : 'Faltou' }}</small>
                 }
               </span>
-              @if (podeGravarProvisoria || (editandoFrequencia && podeCorrigirSessao && p.statusPresenca && p.statusPresenca !== 'NAO_REGISTRADA')) {
+              @if (!p.encerradaPorObito && (podeGravarProvisoria || (editandoFrequencia && podeCorrigirSessao && p.statusPresenca && p.statusPresenca !== 'NAO_REGISTRADA'))) {
                 <div class="frequency-buttons">
                   <button type="button" [disabled]="salvando || sessaoDesatualizada" [class.chosen]="frequencias[p.pacienteId]==='PRESENTE'" (click)="frequencias[p.pacienteId]='PRESENTE'">Presente</button>
                   <button type="button" [disabled]="salvando || sessaoDesatualizada" [class.absent]="frequencias[p.pacienteId]==='FALTOU'" (click)="frequencias[p.pacienteId]='FALTOU'">Faltou</button>
@@ -148,39 +151,77 @@
   }
 </main>
 @if (participanteParaRemover) {
-  <div class="dialog-backdrop"><section class="dialog" role="dialog" aria-modal="true" aria-labelledby="titulo-remocao">
-    <h2 id="titulo-remocao">Remover {{ participanteParaRemover.nomePaciente }}?</h2>
-    <p>{{ removerDaSessao ? 'A remoção afeta apenas esta sessão.' : 'A remoção abrange as próximas sessões da série. O histórico será preservado.' }}</p>
-    @if (erro) { <p class="message error" role="alert">{{ erro }}</p> }
-    <footer><button type="button" (click)="participanteParaRemover=null" [disabled]="salvando">Cancelar</button>
+  <dialog [appDialog]="null" class="ui-dialog" aria-labelledby="titulo-remocao" aria-describedby="descricao-remocao"
+    [attr.aria-busy]="salvando" (cancel)="$event.preventDefault(); !salvando && (participanteParaRemover = null)">
+    <header>
+      <span class="ui-dialog-icon" aria-hidden="true"><i class="bi bi-person-dash"></i></span>
+      <div><h2 id="titulo-remocao">Remover {{ participanteParaRemover.nomePaciente }}?</h2>
+        <p id="descricao-remocao">{{ removerDaSessao ? 'A remoção afeta apenas esta sessão.' : 'A remoção abrange as próximas sessões da série. O histórico será preservado.' }}</p></div>
+    </header>
+    @if (erro) { <div class="ui-dialog-body"><p class="ui-dialog-error" role="alert">{{ erro }}</p></div> }
+    <footer>
+      <button type="button" (click)="participanteParaRemover=null" [disabled]="salvando" autofocus>Cancelar</button>
       <button type="button" class="danger" (click)="removerParticipante()" [disabled]="salvando || sessaoDesatualizada">Confirmar remoção</button>
     </footer>
-  </section></div>
+  </dialog>
 }
 @if (confirmandoCorrecao) {
-  <div class="dialog-backdrop"><section class="dialog" role="dialog" aria-modal="true" aria-labelledby="titulo-correcao">
-    <h2 id="titulo-correcao">Confirmar correção de frequência?</h2><p>A correção atualiza os indicadores do vínculo.</p>
-    <label *ngIf="contratoExperimental">Justificativa<textarea [(ngModel)]="justificativaCorrecao" maxlength="2000" rows="3"></textarea></label>
-    @if (erro) { <p class="message error" role="alert">{{ erro }}</p> }
-    <footer><button type="button" (click)="confirmandoCorrecao=false" [disabled]="salvando">Voltar</button>
-      <button type="button" class="primary" (click)="salvarCorrecoes()" [disabled]="salvando || sessaoDesatualizada || (contratoExperimental && justificativaCorrecao.trim().length < 10)">Confirmar correção</button></footer>
-  </section></div>
+  <dialog [appDialog]="null" class="ui-dialog" aria-labelledby="titulo-correcao" aria-describedby="descricao-correcao"
+    [attr.aria-busy]="salvando" (cancel)="$event.preventDefault(); !salvando && (confirmandoCorrecao = false)">
+    <header>
+      <span class="ui-dialog-icon" aria-hidden="true"><i class="bi bi-pencil-square"></i></span>
+      <div><h2 id="titulo-correcao">Confirmar correção de frequência?</h2>
+        <p id="descricao-correcao">A correção atualiza os indicadores do vínculo.</p></div>
+    </header>
+    @if (contratoExperimental || erro) {
+      <div class="ui-dialog-body">
+        <label *ngIf="contratoExperimental">Justificativa
+          <textarea [(ngModel)]="justificativaCorrecao" maxlength="2000" rows="3" [disabled]="salvando" autofocus></textarea>
+        </label>
+        @if (erro) { <p class="ui-dialog-error" role="alert">{{ erro }}</p> }
+      </div>
+    }
+    <footer>
+      <button type="button" (click)="confirmandoCorrecao=false" [disabled]="salvando">Voltar</button>
+      <button type="button" class="primary" (click)="salvarCorrecoes()"
+        [disabled]="salvando || sessaoDesatualizada || (contratoExperimental && justificativaCorrecao.trim().length < 10)">Confirmar correção</button>
+    </footer>
+  </dialog>
 }
 @if (novaSessaoAberta) {
-  <div class="dialog-backdrop"><section class="dialog" role="dialog" aria-modal="true" aria-labelledby="titulo-nova-sessao">
-    <h2 id="titulo-nova-sessao">Adicionar sessão ao grupo</h2>
-    <p>A sessão adicional não altera a recorrência. Os participantes podem ser incluídos no detalhe da nova sessão.</p>
-    <label>Data <input type="date" [(ngModel)]="dataNovaSessao" [disabled]="salvando || !!dataCriacaoIncerta" required></label>
-    <label>Horário <input type="time" [(ngModel)]="horaNovaSessao" [disabled]="salvando || !!dataCriacaoIncerta"></label>
-    <p>Sem horário informado, vale o horário padrão do grupo.</p>
-    @if (erro) { <p class="message error" role="alert">{{ erro }}</p> }
-    @if (sucesso) { <p role="status">{{ sucesso }}</p> }
-    <footer><button type="button" (click)="novaSessaoAberta=false" [disabled]="salvando">Voltar</button>
-      @if (dataCriacaoIncerta) {
-        <button type="button" (click)="conferirSessaoAdicional()" [disabled]="salvando">Conferir sessões da data</button>
-      } @else {
-        <button type="button" class="primary" (click)="criarSessaoAdicional()" [disabled]="salvando || sessaoDesatualizada || !dataNovaSessao">Criar sessão</button>
-      }
-    </footer>
-  </section></div>
+  <dialog [appDialog]="gatilhoNovaSessao" class="ui-dialog" aria-labelledby="titulo-nova-sessao" aria-describedby="descricao-nova-sessao"
+    [attr.aria-busy]="salvando" (cancel)="$event.preventDefault(); !salvando && (novaSessaoAberta = false)">
+    <header>
+      <span class="ui-dialog-icon" aria-hidden="true"><i class="bi bi-calendar-plus"></i></span>
+      <div>
+        <h2 id="titulo-nova-sessao">Adicionar sessão ao grupo</h2>
+        <p id="descricao-nova-sessao">Crie uma ocorrência extra sem alterar a recorrência do grupo.</p>
+      </div>
+    </header>
+    <form (ngSubmit)="dataCriacaoIncerta ? conferirSessaoAdicional() : criarSessaoAdicional()">
+      <div class="ui-dialog-body">
+        <div class="ui-dialog-fields">
+          <label for="data-nova-sessao">Data da sessão
+            <input id="data-nova-sessao" name="data" type="date" [(ngModel)]="dataNovaSessao" [disabled]="salvando || !!dataCriacaoIncerta" required autofocus>
+          </label>
+          <div class="ui-dialog-field">
+            <label for="hora-nova-sessao">Horário (opcional)</label>
+            <input id="hora-nova-sessao" name="horario" type="time" [(ngModel)]="horaNovaSessao" [disabled]="salvando || !!dataCriacaoIncerta" aria-describedby="ajuda-hora-sessao">
+            <small id="ajuda-hora-sessao">Em branco, usa o horário padrão do grupo.</small>
+          </div>
+        </div>
+        <p class="ui-dialog-note">Depois de criar a ocorrência, abra a sessão para gerenciar seus participantes.</p>
+        @if (erro) { <p class="ui-dialog-error" role="alert">{{ erro }}</p> }
+        @if (sucesso) { <p role="status">{{ sucesso }}</p> }
+      </div>
+      <footer>
+        <button type="button" (click)="novaSessaoAberta=false" [disabled]="salvando">Voltar</button>
+        @if (dataCriacaoIncerta) {
+          <button type="submit" class="primary" [disabled]="salvando">Conferir sessões da data</button>
+        } @else {
+          <button type="submit" class="primary" [disabled]="salvando || sessaoDesatualizada || !dataNovaSessao">{{ salvando ? 'Criando sessão…' : 'Criar sessão' }}</button>
+        }
+      </footer>
+    </form>
+  </dialog>
 }

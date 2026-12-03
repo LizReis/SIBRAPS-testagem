@@ -6,6 +6,8 @@ import java.io.*;
 import java.util.*;
 import javax.sql.DataSource;
 import org.h2.tools.RunScript;
+import org.h2.util.ScriptReader;
+import com.pet.buscaativa.migration.AgendaMigrationTool;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
@@ -34,12 +36,54 @@ final class LegacyMigrationFixture {
                         new com.pet.buscaativa.migration.V6__identificar_responsabilidade_historica())
                 .target(versao).cleanDisabled(true).load().migrate();
     }
+    static DriverManagerDataSource esquemaLegado(Path path) throws Exception {
+        var source = empty(path);
+        try (var connection = source.getConnection();
+                var sql = connection.createStatement();
+                var reader = new ScriptReader(new InputStreamReader(Objects.requireNonNull(
+                        LegacyMigrationFixture.class.getResourceAsStream("/fixtures/legacy-agenda-v0.sql")),
+                        StandardCharsets.UTF_8))) {
+            reader.setSkipRemarks(true);
+            String comando;
+            while ((comando = reader.readStatement()) != null) {
+                var ddl = comando.stripLeading();
+                if (ddl.startsWith("CREATE MEMORY TABLE ") || ddl.startsWith("ALTER TABLE "))
+                    sql.execute(ddl);
+            }
+        }
+        return source;
+    }
+
+    static void migrarDaV17AteV33(DataSource banco) throws Exception {
+        AgendaMigrationTool.migrarTransicao(banco);
+        AgendaMigrationTool.migrarCoberturaHistorica(banco);
+        AgendaMigrationTool.migrarMarcoHistorico(banco);
+        AgendaMigrationTool.migrarEvidenciaClinica(banco);
+        AgendaMigrationTool.migrarFechamentoAutomatico(banco);
+        AgendaMigrationTool.migrarResolucaoFrequencia(banco);
+        AgendaMigrationTool.migrarReversaoResolucao(banco);
+        AgendaMigrationTool.migrarAplicacaoPendencia(banco);
+        AgendaMigrationTool.migrarEvidenciaResolucao(banco);
+        AgendaMigrationTool.migrarProvaOrigem(banco);
+        AgendaMigrationTool.migrarAplicacaoOrigem(banco);
+        AgendaMigrationTool.migrarReversaoOrigem(banco);
+        AgendaMigrationTool.migrarReaberturaOrigem(banco);
+        AgendaMigrationTool.migrarEvidenciaOrigem(banco);
+        AgendaMigrationTool.migrarDesignacaoSessao(banco);
+        AgendaMigrationTool.migrarObitoGlobal(banco);
+    }
+
     /** Prepara uma fixture histórica gravável antes de usar o mapeamento JPA atual. */
     static void prepararMapeamentoAtualDeSessao(DataSource source) {
         // Apenas o DDL aditivo da sessão, sem avançar a versão histórica ensaiada.
         var script = new ClassPathResource(
                 "agenda-migration/h2/V32__designacao_profissional_sessao.sql");
         new ResourceDatabasePopulator(script).execute(source);
+    }
+
+    static void prepararObitoGlobal(DataSource source) {
+        new ResourceDatabasePopulator(new ClassPathResource(
+                "agenda-migration/h2/V33__registro_global_obito.sql")).execute(source);
     }
 
     static Map<String, List<String>> columns(DataSource source) {

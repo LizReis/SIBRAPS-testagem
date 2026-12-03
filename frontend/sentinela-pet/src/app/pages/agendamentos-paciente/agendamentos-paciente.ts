@@ -1,10 +1,12 @@
+import { textoUsuarioAssistencial } from '../../shared/nomenclatura-assistencial';
 import { rotuloReserva, rotuloFrequencia } from '../../services/agendamento-service';
 import { podeCriarAgendamento } from '../../auth/permissoes';
 import { UsuarioLogadoService } from '../../services/usuario-logado-service';
 import { CommonModule } from '@angular/common';
-import { Component, OnInit } from '@angular/core';
+import { ChangeDetectorRef, Component, DestroyRef, OnInit, inject } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { forkJoin } from 'rxjs';
+import { combineLatest, distinctUntilChanged, finalize, forkJoin, map, Subscription } from 'rxjs';
 import {
   AgendamentoPaciente,
   PacienteDetalhe,
@@ -19,7 +21,14 @@ import {
   styleUrl: './agendamentos-paciente.css',
 })
 export class AgendamentosPaciente implements OnInit {
+  readonly textoUsuarioAssistencial = textoUsuarioAssistencial;
+  private readonly cdr = inject(ChangeDetectorRef);
+  private readonly destroy = inject(DestroyRef);
+  private consulta?: Subscription;
   id = '';
+  vinculo: string | null = null;
+  private profissional = false;
+  private usuarioId: string | null = null;
   detalhe?: PacienteDetalhe;
   agendamentos: AgendamentoPaciente[] = [];
   carregando = true;
@@ -36,43 +45,72 @@ export class AgendamentosPaciente implements OnInit {
   ) {}
 
   ngOnInit(): void {
-    this.id = this.route.snapshot.paramMap.get('id') ?? '';
-
-    if (!this.id) {
-      this.erro = 'Paciente não informado.';
-      this.carregando = false;
-      return;
-    }
-
-    this.usuario.obterUsuarioLogado().subscribe({
+    this.usuario.obterUsuarioLogado().pipe(takeUntilDestroyed(this.destroy)).subscribe({
       next: u => {
+        this.usuarioId = u.idPublico;
+        this.profissional = u.tipoUsuario === 'PROFISSIONAL';
         this.podeAgendar = podeCriarAgendamento(u.tipoUsuario);
-        this.podeConsultarAuditoria = u.tipoUsuario === 'ADMINISTRADOR' || u.tipoUsuario === 'PROFISSIONAL';
+        this.podeConsultarAuditoria = u.tipoUsuario === 'ADMINISTRADOR' || this.profissional;
+        this.cdr.markForCheck();
       },
-      error: () => { this.podeAgendar = false; this.podeConsultarAuditoria = false; },
+      error: () => {
+        this.podeAgendar = false;
+        this.podeConsultarAuditoria = false;
+        this.cdr.markForCheck();
+      },
     });
-    this.carregar();
+
+    combineLatest([this.route.paramMap, this.route.queryParamMap]).pipe(
+      map(([params, query]) => ({ id: params.get('id') ?? '', vinculo: query.get('vinculo') })),
+      distinctUntilChanged((a, b) => a.id === b.id && a.vinculo === b.vinculo),
+      takeUntilDestroyed(this.destroy),
+    ).subscribe(({ id, vinculo }) => {
+      this.id = id;
+      this.vinculo = vinculo;
+      this.carregar();
+    });
   }
 
   carregar(): void {
-    this.carregando = true;
-    this.erro = '';
+    this.consulta?.unsubscribe();
+    this.detalhe = undefined;
+    this.agendamentos = [];
+    this.erro = this.id ? '' : 'Usuário não informado.';
+    this.carregando = !!this.id;
+    this.cdr.markForCheck();
+    if (!this.id) return;
 
-    forkJoin({
+    this.consulta = forkJoin({
       detalhe: this.pacienteService.buscarDetalhe(this.id),
       agendamentos: this.pacienteService.listarAgendamentos(this.id),
-    }).subscribe({
+    }).pipe(
+      takeUntilDestroyed(this.destroy),
+      finalize(() => {
+        this.carregando = false;
+        this.cdr.markForCheck();
+      }),
+    ).subscribe({
       next: ({ detalhe, agendamentos }) => {
+        if (this.vinculo && detalhe.paciente.local?.vinculo !== this.vinculo) {
+          this.erro = 'Vínculo assistencial não encontrado.';
+          return;
+        }
         this.detalhe = detalhe;
         this.agendamentos = this.ordenar(agendamentos);
-        this.carregando = false;
       },
-      error: () => {
-        this.erro =
-          'Não foi possível carregar os agendamentos deste paciente.';
-        this.carregando = false;
-      },
+      error: () => this.erro = 'Não foi possível carregar os agendamentos deste usuário.',
     });
+  }
+
+  get podeAgendarParaPessoa(): boolean {
+    const pessoa = this.detalhe?.paciente;
+    if (!this.podeAgendar || !pessoa || pessoa.statusPaciente === 'OBITO') return false;
+    return !this.profissional || (pessoa.statusPaciente === 'ATIVO' &&
+      (pessoa.tipoAcompanhamento === 'INDIVIDUAL' || pessoa.tipoAcompanhamento === 'AMBOS'));
+  }
+
+  podeConsultarCorrecoes(agendamento: AgendamentoPaciente): boolean {
+    return this.podeConsultarAuditoria && (!this.profissional || agendamento.usuarioId === this.usuarioId);
   }
 
   iniciais(): string {

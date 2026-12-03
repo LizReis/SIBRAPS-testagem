@@ -28,7 +28,7 @@ public class RevisaoEntregaRf26Service {
     private final AgendaAssistencialLocks locks;
     private final Clock clock;
 
-    public record Incidente(LocalDate dia, UUID destinatario, String estado, boolean revisado) {}
+    public record Incidente(LocalDate dia, UUID destinatario, String estado, boolean revisado, String nomeDestinatario) {}
 
     @Transactional(readOnly = true)
     public java.util.List<Incidente> listar(LocalDate dia) {
@@ -36,11 +36,13 @@ public class RevisaoEntregaRf26Service {
         estrutura.exigir();
         if (dia == null) throw new ValidationException("Informe o dia da reserva.");
         return jdbc.query("""
-                select e.dia,e.destinatario,e.estado,r.dia is not null as revisada from tb_entrega_rf26 e
+                select e.dia,e.destinatario,e.estado,r.dia is not null as revisada,u.nome as nome_destinatario
+                from tb_entrega_rf26 e
+                left join tb_usuario u on u.id_publico=e.destinatario
                 left join tb_revisao_entrega_rf26 r on r.dia=e.dia and r.destinatario=e.destinatario and r.unidade=e.unidade
                 where e.unidade=? and e.dia=? and e.estado in ('RESERVADA','INCERTA') order by e.destinatario
                 """, (rs, linha) -> new Incidente(rs.getObject(1, LocalDate.class), rs.getObject(2, UUID.class),
-                        rs.getString(3), rs.getBoolean(4)), ator.unidade(), dia);
+                        rs.getString(3), rs.getBoolean(4), rs.getString("nome_destinatario")), ator.unidade(), dia);
     }
 
     @Transactional

@@ -47,6 +47,7 @@ public class InicioAcompanhamentoLocalEnsaioService {
     private final HistoricoPacienteRepository historicos;
     private final EntityManager em;
     private final Clock clock;
+    private final EstadoObitoGlobal obitos;
 
     public enum Situacao { CRIADO_NO_ENSAIO, JA_EXISTENTE_NAO_MODIFICADO }
     public record Resultado(UUID vinculo, Situacao situacao) {}
@@ -71,6 +72,9 @@ public class InicioAcompanhamentoLocalEnsaioService {
             return new Resultado(inicio.existente().getIdPublico(), Situacao.JA_EXISTENTE_NAO_MODIFICADO);
 
         var pessoa = inicio.paciente();
+        if (obitos.atual(pessoa.getId()) != null)
+            throw new com.pet.buscaativa.services.exceptions.ConflictException(
+                    "Não é possível iniciar o acompanhamento desta identidade.");
         var autorizados = inicio.atores();
         var ator = autorizados.ator();
         // Mais conservador que contar frequências: até reservas e históricos

@@ -3,10 +3,6 @@
     color: var(--sibrasp-text)
 }
 
-.painel-page {
-    max-width: 1600px;
-    margin: auto
-}
 
 .page-heading {
     margin-bottom: 18px
@@ -408,7 +404,6 @@
     gap: 28px;
     font-size: .7rem
 }
-
 
 
 .legend span:before {

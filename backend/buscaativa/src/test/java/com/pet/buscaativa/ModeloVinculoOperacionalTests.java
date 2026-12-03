@@ -120,14 +120,15 @@ class ModeloVinculoOperacionalTests {
         LegacyMigrationFixture.backup(banco, backupV17);
         var controleV17 = LegacyMigrationFixture.restore(temp.resolve("controle-v17"), backupV17);
         LegacyMigrationFixture.prepararMapeamentoAtualDeSessao(controleV17);
+        LegacyMigrationFixture.prepararObitoGlobal(controleV17);
         try (var anterior = iniciar(controleV17)) {
             var tokenAdmin = login(anterior, administrador);
             var marcoSemV18 = http(anterior, "POST", "/api/painel/historico/marco", tokenAdmin, null);
             assertThat(marcoSemV18.statusCode()).isEqualTo(409);
             assertThat(json(anterior, marcoSemV18).path("message").asString()).contains("V18");
         }
-        migrarDaV17AteV32(banco);
-        try (var primeira = iniciar(banco); var segunda = iniciar(banco)) {
+        LegacyMigrationFixture.migrarDaV17AteV33(banco);
+        try (var primeira = iniciar(banco, "2026-11-24T11:00:00Z"); var segunda = iniciar(banco)) {
             for (String bean : List.of("pacienteController", "agendamentoController", "grupoTerapeuticoController",
                     "agendaMigratedIndicatorsInitializer", "monitoramentoBuscaAtiva", "alertaPacientesVermelhosScheduler",
                     "alertaPacientesVermelhosService", "emailService"))
@@ -203,24 +204,6 @@ class ModeloVinculoOperacionalTests {
         }
     }
 
-    private static void migrarDaV17AteV32(javax.sql.DataSource banco) throws Exception {
-        AgendaMigrationTool.migrarTransicao(banco);
-        AgendaMigrationTool.migrarCoberturaHistorica(banco);
-        AgendaMigrationTool.migrarMarcoHistorico(banco);
-        AgendaMigrationTool.migrarEvidenciaClinica(banco);
-        AgendaMigrationTool.migrarFechamentoAutomatico(banco);
-        AgendaMigrationTool.migrarResolucaoFrequencia(banco);
-        AgendaMigrationTool.migrarReversaoResolucao(banco);
-        AgendaMigrationTool.migrarAplicacaoPendencia(banco);
-        AgendaMigrationTool.migrarEvidenciaResolucao(banco);
-        AgendaMigrationTool.migrarProvaOrigem(banco);
-        AgendaMigrationTool.migrarAplicacaoOrigem(banco);
-        AgendaMigrationTool.migrarReversaoOrigem(banco);
-        AgendaMigrationTool.migrarReaberturaOrigem(banco);
-        AgendaMigrationTool.migrarEvidenciaOrigem(banco);
-        AgendaMigrationTool.migrarDesignacaoSessao(banco);
-    }
-
     private void validarCadastroConcorrenteEntreUnidades(ConfigurableApplicationContext a,
             ConfigurableApplicationContext b, String tokenA, String tokenB, JdbcTemplate sql,
             long unidadeA, long unidadeB) throws Exception {
@@ -279,7 +262,8 @@ class ModeloVinculoOperacionalTests {
                 """, HOJE, email);
         var agenda = http(app, "POST", "/api/agendamentos", recepcao, Map.of("pacienteId", pessoa,
                 "usuarioId", responsavel, "dataAgendamento", HOJE, "turnoAgendamento", "MANHA", "horaAtendimento", "09:00"));
-        assertThat(agenda.statusCode()).isEqualTo(201);
+        assertThat(agenda.statusCode()).as(agenda.body()).isEqualTo(201);
+        ((RelogioMutavel) app.getBean(Clock.class)).avancar(Instant.parse("2026-11-24T22:00:00Z"));
         var registro = json(app, agenda);
         String atendimento = "/api/agendamentos/" + registro.path("id").asLong();
         var falta = http(app, "PATCH", atendimento + "/status?novoStatus=FALTOU&version="
@@ -344,6 +328,7 @@ class ModeloVinculoOperacionalTests {
         assertThat(AgendaMigrationTool.migrarTransicao(banco).migrationsExecuted).isEqualTo(1);
         assertThat(AgendaMigrationTool.migrarTransicao(banco).migrationsExecuted).isZero();
         LegacyMigrationFixture.prepararMapeamentoAtualDeSessao(banco);
+        LegacyMigrationFixture.prepararObitoGlobal(banco);
         var sql = new JdbcTemplate(banco);
         long unidadeA = usf(sql, "Histórico A");
         long unidadeB = usf(sql, "Histórico B");
@@ -374,6 +359,14 @@ class ModeloVinculoOperacionalTests {
                     insert into tb_entrega_rf26(dia,destinatario,unidade,estado,reservada_em)
                     values (?,?,?,'RESERVADA',current_timestamp)
                     """, dia, destinatario, "USF:" + unidadeA);
+            String ocorrencias = "/api/auditoria/rf26/ocorrencias?dia=" + dia;
+            var consulta = http(app, "GET", ocorrencias, a, null);
+            assertThat(consulta.statusCode()).isEqualTo(200);
+            assertThat(json(app, consulta).get(0).path("nomeDestinatario").asString())
+                    .isEqualTo(sql.queryForObject("select nome from tb_usuario where id_publico=?", String.class, destinatario));
+            var consultaExterna = http(app, "GET", ocorrencias, login(app, adminB), null);
+            assertThat(consultaExterna.statusCode()).isEqualTo(200);
+            assertThat(json(app, consultaExterna).isEmpty()).isTrue();
             var motivo = Map.of("justificativa", "Conferência sintética sem reenvio.");
             assertThat(http(app, "POST", incidente, p, motivo).statusCode()).isEqualTo(403);
             assertThat(http(app, "POST", incidente, login(app, adminB), motivo).statusCode()).isEqualTo(404);
@@ -441,7 +434,7 @@ class ModeloVinculoOperacionalTests {
         var banco = LegacyMigrationFixture.legacy(temp.resolve("historico-automatico-integrado"));
         AgendaMigrationTool.migrar(banco);
         AgendaMigrationTool.migrarIdentidade(banco);
-        migrarDaV17AteV32(banco);
+        LegacyMigrationFixture.migrarDaV17AteV33(banco);
         var sql = new JdbcTemplate(banco);
         long usfA = usf(sql,"Automático A");
         long usfB = usf(sql,"Automático B");
@@ -461,7 +454,7 @@ class ModeloVinculoOperacionalTests {
         String unidadeA = "USF:"+usfA;
         String unidadeB = "USF:"+usfB;
         String indicadores;
-        try (var app = iniciar(banco,primeiroDia.atTime(12,0).atZone(zona).toInstant().toString())) {
+        try (var app = iniciar(banco,primeiroDia.atTime(8,0).atZone(zona).toInstant().toString())) {
             var clock = (RelogioMutavel) app.getBean(Clock.class);
             var tecnico = app.getBean(com.pet.buscaativa.services.impl.FechamentoHistoricoAutomaticoService.class);
             String a = login(app,adminA), p = login(app,profA), r = login(app,recepA), b = login(app,adminB);
@@ -497,7 +490,7 @@ class ModeloVinculoOperacionalTests {
             com.pet.buscaativa.services.impl.OperacoesResolucaoFrequenciaTeste.Reserva primeiraFalta=null;
             for (int dia=0; dia<2; dia++) {
                 var data = primeiroDia.plusDays(dia);
-                clock.avancar(data.atTime(12,0).atZone(zona).toInstant());
+                clock.avancar(data.atTime(8,0).atZone(zona).toInstant());
                 sql.update("""
                         insert into tb_disponibilidade_excecao(usuario_id,data,turno,capacidade)
                         select id,?,1,10 from tb_usuario where email=?
@@ -507,6 +500,7 @@ class ModeloVinculoOperacionalTests {
                 assertThat(agenda.statusCode()).as(agenda.body()).isEqualTo(201);
                 var registro = json(app,agenda);
                 atendimento = "/api/agendamentos/"+registro.path("id").asLong();
+                clock.avancar(data.atTime(12,0).atZone(zona).toInstant());
                 var falta = http(app,"PATCH",atendimento+"/status?novoStatus=FALTOU&version="+registro.path("version").asInt(),p,null);
                 assertThat(falta.statusCode()).as(falta.body()).isEqualTo(200);
                 versao = json(app,falta).path("version").asInt();
@@ -814,6 +808,8 @@ class ModeloVinculoOperacionalTests {
                 .hasMessage("Banco operacional requer a designação de sessão V32 completa.");
         assertThat(AgendaMigrationTool.migrarDesignacaoSessao(banco).migrationsExecuted).isEqualTo(1);
         assertThat(AgendaMigrationTool.migrarDesignacaoSessao(banco).migrationsExecuted).isZero();
+        assertThat(AgendaMigrationTool.migrarObitoGlobal(banco).migrationsExecuted).isEqualTo(1);
+        assertThat(AgendaMigrationTool.migrarObitoGlobal(banco).migrationsExecuted).isZero();
         var schema = new JdbcTemplate(banco);
         assertThat(schema.queryForObject("select count(*) from tb_sessao_grupo where profissional_designado_id is not null",
                 Long.class)).isZero();

@@ -44,6 +44,7 @@ public class GrupoTerapeuticoServiceImpl implements GrupoTerapeuticoService {
     private final InscricaoRetroativaGrupoAuditoriaRepository auditoriaRetroativaRepository;
     private final AgendamentoRepository agendamentoRepository;
     private final Clock clock;
+    private final EstadoObitoGlobal obitos;
     private final DesignacaoSessaoService designacoes;
     private final com.pet.buscaativa.services.PoliticaTemporalFrequencia politicaTemporal;
     private final EscopoUnidadeService escopoUnidadeService;
@@ -775,6 +776,7 @@ public class GrupoTerapeuticoServiceImpl implements GrupoTerapeuticoService {
 
     void validarNovaParticipacao(Paciente paciente, LocalDate data, LocalTime hora, Long sessaoId,
             VinculoAssistencial local) {
+        obitos.exigirSemObito(paciente);
         if ((local == null ? paciente.getStatusPaciente() : local.getStatusPaciente()) != StatusPaciente.ATIVO)
             throw new ValidationException("Somente pacientes ativos podem participar de grupos.");
         var instante = new IntegridadeAgendaAssistencialService.Instante(data, hora);

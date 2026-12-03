@@ -17,4 +17,11 @@ describe('Rotas carregadas sob demanda', () => {
     expect(rota?.data?.['roles']).toEqual(['ADMINISTRADOR']);
     expect(await rota?.loadComponent?.()).toBe((await import('./pages/pendencias-clinicas/pendencias-clinicas')).PendenciasClinicas);
   });
+  it('reserva a página administrativa de auditoria ao mesmo perfil de pendências', async () => {
+    const rotas = routes.flatMap(rota => rota.children ?? []);
+    const auditoria = rotas.find(rota => rota.path === 'auditoria');
+    expect(auditoria?.data?.['roles']).toEqual(['ADMINISTRADOR']);
+    expect(auditoria?.canActivate?.length).toBeGreaterThan(0);
+    expect(await auditoria?.loadComponent?.()).toBe((await import('./pages/auditoria/auditoria')).Auditoria);
+  });
 });

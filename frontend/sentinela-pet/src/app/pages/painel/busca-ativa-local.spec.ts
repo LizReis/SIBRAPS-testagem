@@ -19,7 +19,7 @@ describe('BuscaAtivaLocal RNF17',()=>{
   });
   function iniciar(){const f=TestBed.createComponent(BuscaAtivaLocal);f.detectChanges();return f.componentInstance;}
   it('recepção não encaminha e não consulta auditoria administrativa',()=>{
-    perfil='RECEPCAO';const c=iniciar();c.preparar(alerta);c.encaminhar();c.carregarAuditoria(0);
+    perfil='RECEPCAO';const c=iniciar();c.preparar(alerta);c.encaminhar();
     expect(http.post).not.toHaveBeenCalled();expect(http.get).toHaveBeenCalledTimes(1);
   });
   it('recusa encaminhamento de alerta de revisão histórica',()=>{
@@ -55,15 +55,6 @@ describe('BuscaAtivaLocal RNF17',()=>{
     http.post.mockReturnValueOnce(throwError(()=>new HttpErrorResponse({status:404})));
     c.visualizar(alerta);expect(navegar).not.toHaveBeenCalled();expect(c.exigeConsulta).toBe(true);
   });
-  it('não reapresenta auditoria superada depois de encaminhar',()=>{
-    perfil='ADMINISTRADOR';const c=iniciar();const antiga=new Subject<object>();
-    http.get.mockReturnValueOnce(antiga.asObservable());c.carregarAuditoria(0);
-    c.preparar(alerta);c.destino='Equipe local';c.descricao='Justificativa sintética suficiente';c.encaminhar();
-    antiga.next({content:[{id:'antigo'}],totalPages:1});antiga.complete();
-    expect(c.auditoria).toBeUndefined();expect(c.consultandoAuditoria).toBe(false);
-    http.get.mockReturnValueOnce(of({content:[],totalPages:1}));c.carregarAuditoria(0);
-    expect(c.auditoria?.content).toEqual([]);
-  });
   it('reutiliza chave da lista somente após falha incerta e renova após recusa definitiva',()=>{
     http.get.mockReturnValueOnce(throwError(()=>new HttpErrorResponse({status:0})));const c=iniciar();
     http.get.mockReturnValueOnce(throwError(()=>new HttpErrorResponse({status:409})));c.carregar();
@@ -71,10 +62,11 @@ describe('BuscaAtivaLocal RNF17',()=>{
     c.carregar();expect(http.get.mock.calls[2][1].params.requisicao).not.toBe(http.get.mock.calls[0][1].params.requisicao);
     expect(c.busca?.alertas).toEqual([alerta]);
   });
-  it('limpa auditoria anterior quando consulta administrativa falha',()=>{
-    perfil='ADMINISTRADOR';const c=iniciar();
-    http.get.mockReturnValueOnce(of({content:[],totalPages:1}));c.carregarAuditoria(0);expect(c.auditoria).toBeDefined();
-    http.get.mockReturnValueOnce(throwError(()=>new HttpErrorResponse({status:403})));c.carregarAuditoria(0);
-    expect(c.auditoria).toBeUndefined();expect(c.erroAuditoria).toBeTruthy();
+  it.each(['ADMINISTRADOR', 'RECEPCAO', 'PROFISSIONAL'])('oferece o link administrativo somente ao perfil autorizado (%s)', (tipo) => {
+    perfil = tipo;
+    const fixture = TestBed.createComponent(BuscaAtivaLocal);
+    fixture.detectChanges();
+    expect(!!fixture.nativeElement.querySelector('a[href="/auditoria"]')).toBe(tipo === 'ADMINISTRADOR');
+    expect(http.get).toHaveBeenCalledTimes(1);
   });
 });

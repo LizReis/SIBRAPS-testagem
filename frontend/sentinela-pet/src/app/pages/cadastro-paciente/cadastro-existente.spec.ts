@@ -149,8 +149,18 @@ describe('CadastroExistente', () => {
     expect(component.erro).toContain('Vínculo não realizado');
   });
 
+  it('distingue rota indisponível de identidade inexistente', () => {
+    const novaPessoa = vi.fn();
+    component.cadastroNaoLocalizado.subscribe(novaPessoa);
+    conferencia.mockReturnValueOnce(throwError(() => ({ status: 404, error: { code: 'RESOURCE_NOT_FOUND' } })));
+    component.documentosForm.controls.cpf.setValue('52998224725');
+    component.conferir();
+    expect(novaPessoa).not.toHaveBeenCalled();
+    expect(component.erro).toContain('Não foi possível confirmar a pesquisa');
+  });
+
   it('404 na busca permite seguir para cadastro de paciente novo sem vincular', () => {
-    conferencia.mockReturnValueOnce(throwError(() => ({ status: 404 })));
+    conferencia.mockReturnValueOnce(throwError(() => ({ status: 404, error: { code: 'PATIENT_NOT_FOUND' } })));
     consultar();
     expect(component.erro).toContain('Cadastro não localizado');
     expect(component.identidade).toBeNull();

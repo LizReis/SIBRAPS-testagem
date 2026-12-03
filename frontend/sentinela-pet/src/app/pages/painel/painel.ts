@@ -97,7 +97,7 @@ export class Painel implements OnInit {
   }
 
   get descricaoDonut(): string {
-    return `Distribuição dos pacientes: ${this.segmentosDonut.map(segmento => `${segmento.titulo} ${segmento.quantidade}`).join(', ')}.`;
+    return `Distribuição dos usuários: ${this.segmentosDonut.map(segmento => `${segmento.titulo} ${segmento.quantidade}`).join(', ')}.`;
   }
 
   coordenadaPolar(percentual: number, raio: number, eixo: 'x' | 'y'): number {

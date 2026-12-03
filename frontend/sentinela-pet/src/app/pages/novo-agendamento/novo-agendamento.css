@@ -3,9 +3,8 @@
 }
 
 .container {
-    max-width: 1220px;
-    margin: auto;
-    padding: 30px 32px 40px;
+
+
     color: #0f1d3a
 }
 
@@ -322,7 +321,7 @@ dd small {
     display: flex;
     justify-content: flex-end;
     gap: 12px;
-    margin-top: 22px
+    margin-top: 0
 }
 
 .actions button {
@@ -384,9 +383,7 @@ dd small {
 }
 
 @media(max-width:600px) {
-    .container {
-        padding: 20px 14px
-    }
+
 
     .page-header {
         align-items: flex-start
@@ -423,3 +420,31 @@ dd small {
         grid-template-columns: repeat(2, 1fr)
     }
 }
+
+.page-grid { max-inline-size: 78rem; }
+
+.disponibilidade { display: grid; gap: .7rem; margin-top: 1rem; max-inline-size: 34rem; }
+.disponibilidade h3 { font-weight: 750; }
+.mes-disponibilidade { display: flex; justify-content: space-between; align-items: center; gap: .5rem; }
+.mes-disponibilidade strong { text-transform: capitalize; font-weight: 700; }
+.mes-disponibilidade button, .dias-disponibilidade button {
+    min-height: 2.75rem;
+    border: 1px solid #b5c8e2;
+    border-radius: .45rem;
+    background: #fff;
+    color: #274365;
+    cursor: pointer;
+}
+.mes-disponibilidade button { min-width: 2.75rem; font-size: 1.25rem; }
+.dias-disponibilidade { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: .2rem; text-align: center; }
+.dias-disponibilidade > span { font-size: .75rem; }
+.dias-disponibilidade button { display: grid; place-items: center; align-content: center; padding: .15rem; line-height: 1.1; }
+.dias-disponibilidade small { font-weight: 750; font-size: .75rem; }
+.dias-disponibilidade [data-situacao="COM_VAGAS"] { background: #e7f4ed; color: #165436; }
+.dias-disponibilidade [data-situacao="SEM_VAGAS"] { background: #f8ecdd; color: #743d15; }
+.dias-disponibilidade [data-situacao="SEM_CONFIGURACAO"] { background: #eef3f9; color: #364c6b; }
+.dias-disponibilidade [data-situacao="PASSADO"] { background: repeating-linear-gradient(135deg, #f7f8fb 0 4px, #e8edf4 4px 6px); }
+.dias-disponibilidade button:disabled { cursor: default; }
+.dias-disponibilidade [aria-pressed="true"] { outline: 2px solid #004aad; outline-offset: -2px; }
+.disponibilidade button:focus-visible { outline: 3px solid #1768c7; outline-offset: 1px; }
+.legenda-disponibilidade { display: flex; flex-wrap: wrap; gap: .25rem .8rem; list-style: none; font-size: .8rem; }

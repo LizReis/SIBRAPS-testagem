@@ -3,10 +3,6 @@
     color: #102a4c
 }
 
-.detail-page {
-    max-width: 1400px;
-    margin: auto
-}
 
 .back {
     display: inline-flex;
@@ -560,48 +556,6 @@ textarea:focus-visible {
     border: 1px solid #8eb4f5;
     border-radius: 7px;
     padding: 9px 14px
-}
-
-.dialog-backdrop {
-    position: fixed;
-    inset: 0;
-    background: #071b3699;
-    z-index: 1200;
-    display: grid;
-    place-items: center;
-    padding: 16px
-}
-
-.dialog {
-    background: #fff;
-    border-radius: 12px;
-    padding: 24px;
-    width: min(520px, 100%)
-}
-
-.dialog h2 {
-    font-size: 19px
-}
-
-.dialog p {
-    color: #687991;
-    margin: 12px 0 22px
-}
-
-.dialog footer {
-    display: flex;
-    justify-content: flex-end;
-    gap: 10px
-}
-
-.dialog footer button {
-    padding: 10px 16px;
-    border-radius: 7px
-}
-
-.danger {
-    background: #b42332;
-    color: #fff
 }
 
 .correction-actions {

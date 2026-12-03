@@ -3,13 +3,15 @@ import { contratoExperimental } from '../../services/configuracao-contrato';
 import { VersoesPacienteLocal } from '../../services/contrato-clinico-local';
 import { CommonModule } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { ChangeDetectorRef, Component, OnInit } from '@angular/core';
+import { ChangeDetectorRef, Component, ElementRef, OnInit, ViewChild } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 
 import { UnidadeSaude, UnidadeSaudeService } from '../../services/unidade-saude-service';
 import { ProfissionalService, UsuarioReferencia } from '../../services/profissional/profissional-service';
 import { CadastroExistente } from './cadastro-existente';
+import { UsuarioLogadoService } from '../../services/usuario-logado-service';
+import { DocumentosCadastroUnico } from '../../services/paciente/cadastro-unico-service';
 
 import {
   PacientePayload,
@@ -84,6 +86,8 @@ export class CadastroPaciente implements OnInit {
   usuariosReferencia: UsuarioReferencia[] = [];
 
   carregandoUnidades = false;
+  usfDoPrimeiroCadastro: number | null = null;
+  capsDoPrimeiroCadastro: string | null = null;
   erroUnidades = false;
   carregandoReferencias = false;
   erroReferencias = false;
@@ -97,6 +101,19 @@ export class CadastroPaciente implements OnInit {
   modoEdicao = false;
   idPublico: string | null = null;
   vinculoExistenteConfirmado = false;
+
+  @ViewChild('nomePacienteNovo') private nomePacienteNovo?: ElementRef<HTMLInputElement>;
+
+  iniciarNovoCadastro(documentos: DocumentosCadastroUnico): void {
+    const { cpf, cns } = this.pacienteForm.controls;
+    if (documentos.cpf && !cpf.value) {
+      cpf.setValue(documentos.cpf);
+      this.aplicarMascaraCpf();
+    }
+    if (documentos.cns && !cns.value) cns.setValue(documentos.cns);
+    this.nomePacienteNovo?.nativeElement.focus();
+    this.cdr.markForCheck();
+  }
 
   onVinculoExistenteConfirmado(): void {
     this.vinculoExistenteConfirmado = true;
@@ -155,6 +172,7 @@ export class CadastroPaciente implements OnInit {
     private pacienteService: PacienteService,
     private profissionalService: ProfissionalService,
     private readonly cdr: ChangeDetectorRef,
+    private readonly usuarioLogado: UsuarioLogadoService,
   ) {}
 
   ngOnInit(): void {
@@ -162,6 +180,24 @@ export class CadastroPaciente implements OnInit {
     this.modoEdicao = !!this.idPublico;
 
     this.carregarUnidadesSaude();
+    if (contratoExperimental && !this.modoEdicao) {
+      this.usuarioLogado.obterUsuarioLogado().subscribe({
+        next: usuario => {
+          if (usuario.unidadeAtuacao === 'USF') {
+            this.usfDoPrimeiroCadastro = usuario.usfAtuacaoId ?? usuario.usfAtuacao?.id ?? null;
+            this.preencherUsfDoPrimeiroCadastro();
+          } else if (Object.hasOwn(CapsEnum, usuario.unidadeAtuacao)) {
+            this.capsDoPrimeiroCadastro = usuario.unidadeAtuacao;
+            this.pacienteForm.controls.capsReferencia.setValue(usuario.unidadeAtuacao);
+          }
+          this.cdr.markForCheck();
+        },
+        error: () => {
+          this.erroGeral = 'Não foi possível consultar sua unidade de atuação.';
+          this.cdr.markForCheck();
+        },
+      });
+    }
     if (this.edicaoSomenteCadastral) {
       this.pacienteForm.controls.tipoAcompanhamento.disable();
       this.pacienteForm.controls.profissionalReferenciaId.disable();
@@ -192,6 +228,7 @@ export class CadastroPaciente implements OnInit {
   }
 
   carregarUnidadesSaude(): void {
+    if (this.carregandoUnidades) return;
     this.carregandoUnidades = true;
     this.erroUnidades = false;
     this.cdr.markForCheck();
@@ -199,6 +236,7 @@ export class CadastroPaciente implements OnInit {
     this.unidadeSaudeService.listarUnidades().subscribe({
       next: (unidades) => {
         this.unidadesSaude = unidades;
+        this.preencherUsfDoPrimeiroCadastro();
         this.carregandoUnidades = false;
         this.cdr.markForCheck();
 
@@ -215,6 +253,12 @@ export class CadastroPaciente implements OnInit {
         this.cdr.markForCheck();
       },
     });
+  }
+
+  private preencherUsfDoPrimeiroCadastro(): void {
+    if (this.usfDoPrimeiroCadastro === null) return;
+    const unidade = this.unidadesSaude.find(item => item.id === this.usfDoPrimeiroCadastro);
+    if (unidade) this.pacienteForm.controls.usfReferencia.setValue(unidade);
   }
 
   carregarPaciente(idPublico: string): void {
@@ -264,7 +308,7 @@ export class CadastroPaciente implements OnInit {
       },
 
       error: (erro) => {
-        this.erroGeral = interpretarErroHttp(erro, { padrao: 'Não foi possível carregar os dados do paciente.' }).mensagem;
+        this.erroGeral = interpretarErroHttp(erro, { padrao: 'Não foi possível carregar os dados do usuário.' }).mensagem;
         this.carregandoPaciente = false;
         this.cdr.markForCheck();
       },
@@ -281,7 +325,8 @@ export class CadastroPaciente implements OnInit {
 
     if (this.pacienteForm.invalid) {
       this.pacienteForm.markAllAsTouched();
-      setTimeout(() => document.querySelector<HTMLElement>('form .ng-invalid:not(form)')?.focus());
+      this.cdr.markForCheck();
+      setTimeout(() => document.querySelector<HTMLElement>('#form-novo-paciente .ng-invalid:not(form)')?.focus());
       return;
     }
 
@@ -413,7 +458,7 @@ export class CadastroPaciente implements OnInit {
   }
 
   private tratarErro(erro: HttpErrorResponse): void {
-    const resultado = interpretarErroHttp(erro, { escrita: true, padrao: 'Não foi possível salvar os dados do paciente.' });
+    const resultado = interpretarErroHttp(erro, { escrita: true, padrao: 'Não foi possível salvar os dados do usuário.' });
     for (const campo of resultado.campos) {
       if (this.pacienteForm.get(campo.fieldName)) this.errosPorCampo[campo.fieldName] = campo.message;
     }

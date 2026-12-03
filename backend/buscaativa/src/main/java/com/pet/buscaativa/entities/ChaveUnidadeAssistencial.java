@@ -30,6 +30,12 @@ public final class ChaveUnidadeAssistencial {
         return caps.name();
     }
 
+    public static String nome(UnidadeAtuacao unidade, UsfReferencia usf) {
+        if (unidade == null) return null;
+        if (unidade != UnidadeAtuacao.USF) return unidade.name().replace('_', ' ');
+        return usf == null || usf.getNomeUsf() == null || usf.getNomeUsf().isBlank() ? null : usf.getNomeUsf();
+    }
+
     public static String doVinculo(UnidadeAtuacao unidade, UsfReferencia usf) {
         Objects.requireNonNull(unidade, "Unidade de atuacao obrigatoria.");
         if (unidade == UnidadeAtuacao.USF) return daUsf(usf);

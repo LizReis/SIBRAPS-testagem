@@ -23,6 +23,18 @@ describe('RevisoesPaciente', () => {
       {provide:RevisaoClinicaService,useValue:api}]}).compileComponents();
   });
   function iniciar() { fixture=TestBed.createComponent(RevisoesPaciente);fixture.detectChanges();return fixture.componentInstance; }
+  it('formata o horário e preserva o vínculo no retorno, com fila e origem apenas para administração', async () => {
+    perfil = 'ADMINISTRADOR';
+    iniciar();
+    await fixture.whenStable();
+    const tela: HTMLElement = fixture.nativeElement;
+    expect(tela.querySelector('tbody')?.textContent).toContain('01/11/2026 08:00');
+    const voltar = Array.from(tela.querySelectorAll('a')).find(link => link.textContent?.includes('Voltar aos detalhes'));
+    expect(voltar?.getAttribute('href')).toBe('/pacientes/detalhes/p?vinculo=v');
+    expect(tela.textContent).toContain('Consultar fila administrativa');
+    expect(tela.textContent).toContain('Consultar evidências');
+  });
+
   it('profissional solicita revisão sem comando de correção e sem reenvio', () => {
     const c=iniciar(); c.consultarOrigem();expect(api.candidatosOrigem).not.toHaveBeenCalled();
     c.selecionar(c.registros[0]); c.justificativa='curta'; c.solicitar();expect(api.solicitar).not.toHaveBeenCalled();

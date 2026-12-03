@@ -1,3 +1,5 @@
+import { textoUsuarioAssistencial } from '../../shared/nomenclatura-assistencial';
+import { UiDialog } from '../../shared/ui-dialog';
 import { interpretarErroHttp } from '../../services/erro-http';
 import { contratoExperimental } from '../../services/configuracao-contrato';
 import { CommonModule } from '@angular/common';
@@ -16,11 +18,12 @@ type OpcaoOcorrencia = 'ocorreu' | 'cancelada';
 @Component({
   selector: 'app-detalhe-grupo-terapeutico',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink],
+  imports: [CommonModule, FormsModule, RouterLink, UiDialog],
   templateUrl: './detalhe-grupo-terapeutico.html',
-  styleUrl: './detalhe-grupo-terapeutico.css',
+  styleUrls: ['./detalhe-grupo-terapeutico.css', '../../shared/ui-dialog.css'],
 })
 export class DetalheGrupoTerapeutico implements OnInit {
+  readonly textoUsuarioAssistencial = textoUsuarioAssistencial;
   private readonly cdr = inject(ChangeDetectorRef);
   grupoId!: number;
   sessaoId!: number;
@@ -35,6 +38,7 @@ export class DetalheGrupoTerapeutico implements OnInit {
   usuarioAtual?: UsuarioLogadoDTO;
   sessaoDesatualizada = false;
   novaSessaoAberta = false;
+  gatilhoNovaSessao: HTMLElement | null = null;
   dataNovaSessao = '';
   horaNovaSessao = '';
   dataCriacaoIncerta?: string;
@@ -163,7 +167,7 @@ export class DetalheGrupoTerapeutico implements OnInit {
 
   private iniciarRascunho(sessao: SessaoGrupoPayload): void {
     this.frequencias = Object.fromEntries(sessao.participantes
-      .filter(p => p.statusPresenca === 'PRESENTE' || p.statusPresenca === 'FALTOU')
+      .filter(p => !p.encerradaPorObito && (p.statusPresenca === 'PRESENTE' || p.statusPresenca === 'FALTOU'))
       .map(p => [p.pacienteId, p.statusPresenca!]));
   }
 
@@ -187,6 +191,12 @@ export class DetalheGrupoTerapeutico implements OnInit {
       this.sessao = atualizada;
       this.sucesso = 'Frequência provisória salva para este participante. A ocorrência segue pendente.';
     });
+  }
+
+  abrirNovaSessao(evento: MouseEvent): void {
+    this.gatilhoNovaSessao = evento.currentTarget instanceof HTMLElement ? evento.currentTarget : null;
+    this.novaSessaoAberta = true;
+    this.erro = '';
   }
 
   criarSessaoAdicional(): void {
@@ -243,7 +253,7 @@ export class DetalheGrupoTerapeutico implements OnInit {
       if (!this.podeEditarSessao) return;
       this.executarEscrita(this.grupos.adicionarParticipante(sessao.id, paciente, sessao.version), atualizada => {
         this.atualizarComposicao(atualizada);
-        this.limparInscricao('Paciente incluído somente nesta sessão.');
+        this.limparInscricao('Usuário incluído somente nesta sessão.');
       });
       return;
     }
@@ -354,7 +364,7 @@ export class DetalheGrupoTerapeutico implements OnInit {
     const ocorreu = this.opcaoOcorrencia === 'ocorreu';
     if (!sessao || this.salvando || this.sessaoDesatualizada
         || !(ocorreu ? this.podeConfirmarRealizacao : this.podeCancelarSessao)) return;
-    const frequencias = ocorreu ? sessao.participantes.flatMap(p => {
+    const frequencias = ocorreu ? sessao.participantes.filter(p => !p.encerradaPorObito).flatMap(p => {
       const statusPresenca = this.frequencias[p.pacienteId];
       return statusPresenca ? [{ pacienteId: p.pacienteId, statusPresenca }] : [];
     }) : [];

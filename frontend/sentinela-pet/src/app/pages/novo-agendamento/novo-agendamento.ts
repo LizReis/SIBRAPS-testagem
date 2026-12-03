@@ -1,3 +1,5 @@
+import { UsuarioLogadoService } from '../../services/usuario-logado-service';
+import { podeCriarAgendamento } from '../../auth/permissoes';
 import { interpretarErroHttp } from '../../services/erro-http';
 import { contratoExperimental } from '../../services/configuracao-contrato';
 import { CommonModule } from '@angular/common';
@@ -7,18 +9,20 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import {
   Subject,
+  Subscription,
   catchError,
-  debounceTime,
   distinctUntilChanged,
   finalize,
   map,
   of,
   switchMap,
   takeUntil,
+  timer,
 } from 'rxjs';
 
 import {
   AgendamentoService,
+  DiaDisponibilidade,
   rotuloReserva,
   rotuloFrequencia,
   HorarioDisponivel,
@@ -47,13 +51,32 @@ export class NovoAgendamento implements OnInit, OnDestroy {
   resultadosPacientes: PacienteSelecao[] = [];
   pacienteSelecionado: PacienteSelecao | null = null;
   buscandoPaciente = false;
+  erroPesquisaPaciente: string | null = null;
   pesquisaRealizada = false;
 
-  profissionais: ProfissionalPayload[] = [];
+  profissionais: Pick<ProfissionalPayload, 'idPublico' | 'nome' | 'unidadeAtuacao'>[] = [];
+  identidadeConfirmada = false;
+  profissionalProprio: string | null = null;
+  private readonly usuario = inject(UsuarioLogadoService);
   profissionalSelecionadoId: string | null = null;
 
   dataSelecionada = '';
-  readonly dataMinima = this.dataLocalHoje();
+  dataMinima = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Bahia' }).format(new Date());
+  mesDisponibilidade = this.dataMinima.slice(0, 7);
+  diasDisponiveis: DiaDisponibilidade[] = [];
+  consultandoMes = false;
+  erroMes = '';
+  private consultaMes?: Subscription;
+  private geracaoSelecao = 0;
+  private readonly consultaPessoa$ = new Subject<void>();
+  private readonly consultaOriginal$ = new Subject<void>();
+  private consultaVagas?: Subscription;
+  readonly situacoesCalendario = {
+    COM_VAGAS: { icone: '✓', rotulo: 'Com vagas' },
+    SEM_VAGAS: { icone: '×', rotulo: 'Sem vagas' },
+    SEM_CONFIGURACAO: { icone: '–', rotulo: 'Sem atendimento configurado' },
+    PASSADO: { icone: '◷', rotulo: 'Dia passado' },
+  };
 
   vagas: VagasPorTurno | null = null;
   consultandoVagas = false;
@@ -78,7 +101,7 @@ export class NovoAgendamento implements OnInit, OnDestroy {
     usuarioId: string;
     data: string;
     turno: string;
-  }>();
+  } | null>();
   private readonly cdr = inject(ChangeDetectorRef);
   private readonly destroy$ = new Subject<void>();
 
@@ -94,27 +117,95 @@ export class NovoAgendamento implements OnInit, OnDestroy {
     this.configurarPesquisa();
     this.configurarConsultaHorarios();
 
-    this.agendamentoOriginalId =
-      Number(this.route.snapshot.queryParamMap.get('agendamentoOriginalId')) || null;
-
-    this.carregarProfissionais();
-
-    const pacienteId = this.route.snapshot.queryParamMap.get('pacienteId');
-    if (pacienteId && !this.modoRemarcacao) {
-      this.pacienteService.buscarPorId(pacienteId).subscribe({
-        next: paciente => {
-          this.pacienteSelecionado = paciente;
-          this.termoPesquisaPaciente = paciente.nome;
-          this.resultadosPacientes = [paciente];
+    this.usuario.obterUsuarioLogado().pipe(takeUntil(this.destroy$)).subscribe({
+      next: u => {
+        if (!podeCriarAgendamento(u.tipoUsuario)) {
+          this.erroGeral = 'Perfil sem permissão para agendar.';
           this.cdr.markForCheck();
-        },
-        error: () => { this.erroGeral = 'Não foi possível pré-selecionar o paciente informado.'; this.cdr.markForCheck(); },
-      });
-    }
+          return;
+        }
+        this.identidadeConfirmada = true;
+        if (u.tipoUsuario === 'PROFISSIONAL') {
+          this.profissionalProprio = u.idPublico;
+          this.profissionalSelecionadoId = u.idPublico;
+          this.profissionais = [{ idPublico: u.idPublico, nome: u.nome, unidadeAtuacao: u.unidadeAtuacao }];
+        } else {
+          this.carregarProfissionais();
+        }
+        this.route.queryParamMap.pipe(
+          map(params => ({ original: Number(params.get('agendamentoOriginalId')) || null, pessoa: params.get('pacienteId') })),
+          distinctUntilChanged((a, b) => a.original === b.original && a.pessoa === b.pessoa),
+          takeUntil(this.destroy$),
+        ).subscribe(({ original, pessoa }) => this.atualizarSelecaoOriginal(original, pessoa));
+        this.cdr.markForCheck();
+      },
+      error: e => {
+        this.erroGeral = interpretarErroHttp(e, { padrao: 'Não foi possível confirmar a conta de acesso.' }).mensagem;
+        this.cdr.markForCheck();
+      },
+    });
 
-    if (this.agendamentoOriginalId) {
-      this.carregarAgendamentoOriginal(this.agendamentoOriginalId);
+  }
+
+  private atualizarSelecaoOriginal(original: number | null, pessoa: string | null): void {
+    this.geracaoSelecao++;
+    this.salvando = false;
+    this.consultaOriginal$.next();
+    this.consultaPessoa$.next();
+    this.consultaMes?.unsubscribe();
+    this.diasDisponiveis = [];
+    this.erroMes = '';
+    this.consultaVagas?.unsubscribe();
+    this.horarioConsulta$.next(null);
+    this.agendamentoOriginalId = original;
+    this.carregandoRemarcacao = false;
+    this.versaoOriginal = undefined;
+    this.originalDesatualizado = false;
+    this.estadoOriginal = '';
+    this.sugestoesRemarcacao = [];
+    this.profissionalSelecionadoId = this.profissionalProprio;
+    this.pacienteSelecionado = null;
+    this.termoPesquisaPaciente = '';
+    this.resultadosPacientes = [];
+    this.erroPesquisaPaciente = null;
+    this.pesquisaRealizada = false;
+    this.errosPorCampo = {};
+    this.vagas = null;
+    this.dataSelecionada = '';
+    this.turnoSelecionado = null;
+    this.limparHorario();
+    this.erroGeral = null;
+    if (original) {
+      this.carregarAgendamentoOriginal(original);
+    } else {
+      if (this.profissionalProprio) this.carregarDisponibilidade();
+      if (pessoa) {
+        this.pacienteService.buscarPorId(pessoa).pipe(
+          takeUntil(this.consultaPessoa$), takeUntil(this.destroy$),
+        ).subscribe({
+          next: paciente => {
+            if (this.pessoaElegivel(paciente)) {
+              this.pacienteSelecionado = paciente;
+              this.termoPesquisaPaciente = paciente.nome;
+              this.resultadosPacientes = [paciente];
+            } else {
+              this.erroGeral = 'O vínculo não está elegível para atendimento individual.';
+            }
+            this.cdr.markForCheck();
+          },
+          error: () => {
+            this.erroGeral = 'Não foi possível pré-selecionar o usuário informado.';
+            this.cdr.markForCheck();
+          },
+        });
+      }
     }
+    this.cdr.markForCheck();
+  }
+
+  private pessoaElegivel(pessoa: PacienteSelecao): boolean {
+    return !this.profissionalProprio || (pessoa.statusPaciente === 'ATIVO' &&
+      (pessoa.tipoAcompanhamento === 'INDIVIDUAL' || pessoa.tipoAcompanhamento === 'AMBOS'));
   }
 
   ngOnDestroy(): void {
@@ -130,13 +221,13 @@ export class NovoAgendamento implements OnInit, OnDestroy {
     this.pesquisa$
       .pipe(
         map((termo) => termo.trim()),
-        debounceTime(350),
-        distinctUntilChanged(),
+        switchMap(termo => timer(350).pipe(map(() => termo), takeUntil(this.consultaPessoa$))),
         switchMap((termo) => {
           const digitos = termo.replace(/\D/g, '');
           const temLetras = /[A-Za-zÀ-ÿ]/.test(termo);
 
           this.pesquisaRealizada = false;
+          this.erroPesquisaPaciente = null;
 
           const nomeInvalido = temLetras && termo.length < 3;
           const documentoInvalido =
@@ -160,7 +251,13 @@ export class NovoAgendamento implements OnInit, OnDestroy {
                   .pipe(map((paciente) => [paciente]));
 
           return consulta.pipe(
-            catchError(() => of<PacienteSelecao[]>([])),
+            takeUntil(this.consultaPessoa$),
+            catchError((erro: HttpErrorResponse) => {
+              if (erro.status !== 404) {
+                this.erroPesquisaPaciente = interpretarErroHttp(erro, { padrao: 'Não foi possível consultar os usuários da unidade.' }).mensagem;
+              }
+              return of<PacienteSelecao[]>([]);
+            }),
             finalize(() => {
               this.buscandoPaciente = false;
               this.pesquisaRealizada = true;
@@ -171,7 +268,7 @@ export class NovoAgendamento implements OnInit, OnDestroy {
         takeUntil(this.destroy$),
       )
       .subscribe((pacientes) => {
-        this.resultadosPacientes = pacientes;
+        this.resultadosPacientes = pacientes.filter(pessoa => this.pessoaElegivel(pessoa));
         this.cdr.markForCheck();
       });
   }
@@ -180,6 +277,7 @@ export class NovoAgendamento implements OnInit, OnDestroy {
     this.horarioConsulta$
       .pipe(
         switchMap((consulta) => {
+          if (!consulta) return of(null);
           this.consultandoHorarios = true;
           this.erroHorarios = null;
 
@@ -212,10 +310,16 @@ export class NovoAgendamento implements OnInit, OnDestroy {
   }
 
   pesquisarPaciente(): void {
+    this.consultaPessoa$.next();
+    this.resultadosPacientes = [];
+    this.pesquisaRealizada = false;
+    this.erroPesquisaPaciente = null;
     this.pesquisa$.next(this.termoPesquisaPaciente);
   }
 
   selecionarPaciente(paciente: PacienteSelecao): void {
+    if (!this.pessoaElegivel(paciente)) return;
+    this.consultaPessoa$.next();
     this.pacienteSelecionado = paciente;
     this.resultadosPacientes = [];
     this.termoPesquisaPaciente = '';
@@ -231,7 +335,7 @@ export class NovoAgendamento implements OnInit, OnDestroy {
   }
 
   carregarProfissionais(): void {
-    this.profissionalService.listarParaSelecao().subscribe({
+    this.profissionalService.listarParaSelecao().pipe(takeUntil(this.destroy$)).subscribe({
       next: (profissionais) => {
         this.profissionais = profissionais;
         this.cdr.markForCheck();
@@ -250,6 +354,8 @@ export class NovoAgendamento implements OnInit, OnDestroy {
 
   atualizarOriginal(): void {
     if (!this.agendamentoOriginalId || this.carregandoRemarcacao) return;
+    this.consultaVagas?.unsubscribe();
+    this.horarioConsulta$.next(null);
     this.vagas = null;
     this.turnoSelecionado = null;
     this.limparHorario();
@@ -257,11 +363,19 @@ export class NovoAgendamento implements OnInit, OnDestroy {
   }
 
   carregarAgendamentoOriginal(id: number): void {
+    this.consultaOriginal$.next();
+    this.consultaPessoa$.next();
     this.carregandoRemarcacao = true;
     this.versaoOriginal = undefined;
 
-    this.agendamentoService.buscarPorId(id).subscribe({
+    this.agendamentoService.buscarPorId(id).pipe(takeUntil(this.consultaOriginal$), takeUntil(this.destroy$)).subscribe({
       next: (agendamento) => {
+        if (this.profissionalProprio && agendamento.usuarioId !== this.profissionalProprio) {
+          this.erroGeral = 'Este atendimento pertence a outra agenda.';
+          this.carregandoRemarcacao = false;
+          this.cdr.markForCheck();
+          return;
+        }
         if (contratoExperimental) {
           this.estadoOriginal = `Reserva: ${rotuloReserva(agendamento.situacaoReserva)} · Frequência: ${rotuloFrequencia(agendamento.frequenciaAssistencial)}`;
           const vigente = agendamento.situacaoReserva === 'AGENDADA' || agendamento.situacaoReserva === 'REMARCADA';
@@ -277,7 +391,7 @@ export class NovoAgendamento implements OnInit, OnDestroy {
         this.versaoOriginal = agendamento.version;
         this.profissionalSelecionadoId = agendamento.usuarioId;
 
-        this.pacienteService.buscarPorId(agendamento.pacienteId).subscribe({
+        this.pacienteService.buscarPorId(agendamento.pacienteId).pipe(takeUntil(this.consultaOriginal$), takeUntil(this.destroy$)).subscribe({
           next: (paciente) => {
             this.pacienteSelecionado = paciente;
             this.cdr.markForCheck();
@@ -293,10 +407,11 @@ export class NovoAgendamento implements OnInit, OnDestroy {
         });
 
         this.carregandoRemarcacao = false;
+        this.carregarDisponibilidade();
         if (this.dataSelecionada) this.onProfissionalOuDataAlterado();
         this.cdr.markForCheck();
 
-        this.agendamentoService.sugerirDatasRemarcacao(id).subscribe({
+        this.agendamentoService.sugerirDatasRemarcacao(id).pipe(takeUntil(this.consultaOriginal$), takeUntil(this.destroy$)).subscribe({
           next: (datas) => {
             this.sugestoesRemarcacao = datas;
             this.cdr.markForCheck();
@@ -315,7 +430,64 @@ export class NovoAgendamento implements OnInit, OnDestroy {
     });
   }
 
+  trocarProfissional(): void {
+    this.dataSelecionada = '';
+    this.mesDisponibilidade = this.dataMinima.slice(0, 7);
+    this.onProfissionalOuDataAlterado();
+    this.carregarDisponibilidade();
+  }
+
+  get mesFormatado(): string {
+    return new Intl.DateTimeFormat('pt-BR', { month: 'long', year: 'numeric', timeZone: 'UTC' })
+      .format(new Date(this.mesDisponibilidade + '-01T00:00:00Z'));
+  }
+
+  get inicioSemanaMes(): number {
+    return new Date(this.mesDisponibilidade + '-01T00:00:00Z').getUTCDay() + 1;
+  }
+
+  mudarMes(deslocamento: number): void {
+    const [ano, mes] = this.mesDisponibilidade.split('-').map(Number);
+    this.mesDisponibilidade = new Date(Date.UTC(ano, mes - 1 + deslocamento, 1)).toISOString().slice(0, 7);
+    this.carregarDisponibilidade();
+  }
+
+  carregarDisponibilidade(): void {
+    this.consultaMes?.unsubscribe();
+    this.diasDisponiveis = [];
+    this.erroMes = '';
+    const profissional = this.profissionalSelecionadoId;
+    if (!profissional || (this.profissionalProprio && profissional !== this.profissionalProprio)) return;
+    const [ano, mes] = this.mesDisponibilidade.split('-').map(Number);
+    const fim = new Date(Date.UTC(ano, mes, 0)).toISOString().slice(0, 10);
+    this.consultandoMes = true;
+    this.consultaMes = this.agendamentoService.consultarDisponibilidade(profissional, this.mesDisponibilidade + '-01', fim)
+      .pipe(takeUntil(this.destroy$), finalize(() => {
+        this.consultandoMes = false;
+        this.cdr.markForCheck();
+      })).subscribe({
+        next: resultado => {
+          this.dataMinima = resultado.hoje;
+          this.diasDisponiveis = resultado.dias;
+        },
+        error: erro => this.erroMes = interpretarErroHttp(erro, {
+          padrao: 'Não foi possível consultar a disponibilidade do mês.',
+        }).mensagem,
+      });
+  }
+
+  selecionarDia(dia: DiaDisponibilidade): void {
+    if (dia.situacao === 'COM_VAGAS') this.selecionarDataSugerida(dia.data);
+  }
+
+  rotuloDia(dia: DiaDisponibilidade): string {
+    return `${this.formatarData(dia.data)} · ${dia.vagas === 1 ? '1 vaga' :
+      dia.vagas > 1 ? dia.vagas + ' vagas' : this.situacoesCalendario[dia.situacao].rotulo}`;
+  }
+
   onProfissionalOuDataAlterado(): void {
+    this.consultaVagas?.unsubscribe();
+    this.horarioConsulta$.next(null);
     this.vagas = null;
     this.turnoSelecionado = null;
     this.limparHorario();
@@ -327,9 +499,9 @@ export class NovoAgendamento implements OnInit, OnDestroy {
 
     this.consultandoVagas = true;
 
-    this.agendamentoService
+    this.consultaVagas = this.agendamentoService
       .consultarVagas(this.profissionalSelecionadoId, this.dataSelecionada)
-      .pipe(
+      .pipe(takeUntil(this.destroy$),
         finalize(() => {
           this.consultandoVagas = false;
           this.cdr.markForCheck();
@@ -338,6 +510,11 @@ export class NovoAgendamento implements OnInit, OnDestroy {
       .subscribe({
         next: (vagas) => {
           this.vagas = vagas;
+          if (vagas.MANHA + vagas.TARDE === 0) {
+            this.dataSelecionada = '';
+            this.erroGeral = 'Esta data ficou sem horários disponíveis. Selecione outro dia.';
+            this.carregarDisponibilidade();
+          }
           this.cdr.markForCheck();
         },
         error: (erro) => {
@@ -348,7 +525,12 @@ export class NovoAgendamento implements OnInit, OnDestroy {
   }
 
   selecionarDataSugerida(data: string): void {
+    if (data < this.dataMinima) return;
     this.dataSelecionada = data;
+    if (data.slice(0, 7) !== this.mesDisponibilidade) {
+      this.mesDisponibilidade = data.slice(0, 7);
+      this.carregarDisponibilidade();
+    }
     this.onProfissionalOuDataAlterado();
   }
 
@@ -396,6 +578,8 @@ export class NovoAgendamento implements OnInit, OnDestroy {
 
   get podeConfirmar(): boolean {
     return !!(
+      this.identidadeConfirmada &&
+      (!this.profissionalProprio || this.profissionalProprio === this.profissionalSelecionadoId) &&
       this.pacienteSelecionado &&
       this.profissionalSelecionadoId &&
       this.dataSelecionada &&
@@ -416,6 +600,7 @@ export class NovoAgendamento implements OnInit, OnDestroy {
     this.erroGeral = null;
     this.errosPorCampo = {};
 
+    const geracao = this.geracaoSelecao;
     const payload: NovoAgendamentoPayload = {
       usuarioId: this.profissionalSelecionadoId!,
       pacienteId: this.pacienteSelecionado!.idPublico!,
@@ -426,8 +611,9 @@ export class NovoAgendamento implements OnInit, OnDestroy {
       ...(contratoExperimental && this.agendamentoOriginalId ? { version: this.versaoOriginal } : {}),
     };
 
-    this.agendamentoService.criarAgendamento(payload).subscribe({
+    this.agendamentoService.criarAgendamento(payload).pipe(takeUntil(this.destroy$)).subscribe({
       next: () => {
+        if (geracao !== this.geracaoSelecao) return;
         this.salvando = false;
         this.router.navigate(['/agenda'], {
           queryParams: {
@@ -436,6 +622,7 @@ export class NovoAgendamento implements OnInit, OnDestroy {
         });
       },
       error: (erro: HttpErrorResponse) => {
+        if (geracao !== this.geracaoSelecao) return;
         this.salvando = false;
         this.tratarErro(erro);
       },
@@ -446,6 +633,10 @@ export class NovoAgendamento implements OnInit, OnDestroy {
     const resultado = interpretarErroHttp(erro, { escrita: true, padrao: 'Não foi possível salvar o agendamento.' });
     for (const campo of resultado.campos) {
       this.errosPorCampo[campo.fieldName] = campo.message;
+    }
+    if (erro.status === 409 || erro.status === 422 && resultado.campos.length === 0 && resultado.tipo !== 'STALE_VERSION') {
+      this.onProfissionalOuDataAlterado();
+      this.carregarDisponibilidade();
     }
     this.erroGeral = resultado.mensagem;
     if (this.modoRemarcacao && (resultado.tipo === 'STALE_VERSION' || erro.status === 0 || erro.status >= 500)) {
@@ -459,7 +650,7 @@ export class NovoAgendamento implements OnInit, OnDestroy {
     this.router.navigate(['/agenda']);
   }
 
-  profissionalSelecionado(): ProfissionalPayload | undefined {
+  profissionalSelecionado(): (typeof this.profissionais)[number] | undefined {
     return this.profissionais.find(
       (profissional) => profissional.idPublico === this.profissionalSelecionadoId,
     );
@@ -537,15 +728,10 @@ export class NovoAgendamento implements OnInit, OnDestroy {
       return 'Não há mais vagas disponíveis neste turno.';
     }
 
+    if (motivo === 'SEM_HORARIOS_FUTUROS_LIVRES') {
+      return 'Este turno não possui mais horários futuros livres.';
+    }
     return 'Nenhum horário disponível para este turno.';
   }
 
-  private dataLocalHoje(): string {
-    const data = new Date();
-    const doisDigitos = (valor: number) => String(valor).padStart(2, '0');
-
-    return `${data.getFullYear()}-${doisDigitos(data.getMonth() + 1)}-${doisDigitos(
-      data.getDate(),
-    )}`;
-  }
 }

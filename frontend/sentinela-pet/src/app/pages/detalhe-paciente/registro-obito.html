@@ -1,0 +1,104 @@
+<section class="obito-card" aria-labelledby="registro-obito-titulo">
+  <h2 id="registro-obito-titulo">Registro de óbito</h2>
+  @if (dados()?.atual; as atual) {
+    <p class="obito-status">Óbito confirmado no cadastro único</p>
+    <dl>
+      <div><dt>Data do óbito</dt><dd>{{ (atual.dataObito | date:'dd/MM/yyyy') || 'Data exata desconhecida' }}</dd></div>
+      <div><dt>Registrado no sistema em</dt><dd>{{ atual.registradoEm | date:'dd/MM/yyyy HH:mm' }}</dd></div>
+    </dl>
+    @if (administrador()) {
+      <button type="button" class="obito-acao" (click)="abrir('corrigir', $event.currentTarget)">Corrigir registro de óbito</button>
+    }
+  } @else if (podeSolicitar() && !obitoEfetivo()) {
+    <button type="button" class="obito-acao" (click)="abrir('registrar', $event.currentTarget)">
+      {{ administrador() ? 'Registrar óbito' : 'Solicitar registro de óbito' }}
+    </button>
+  }
+  @if (erroConsulta()) {
+    <p role="alert">{{ erroConsulta() }} <button type="button" (click)="consultar()">Tentar novamente</button></p>
+  }
+  @if (dados()?.solicitacoes?.length) {
+    <details>
+      <summary>Solicitações de óbito</summary>
+      <ul>
+        @for (item of dados()?.solicitacoes; track item.id) {
+          <li><strong>{{ rotulos[item.situacao] }}</strong> · {{ item.solicitadaEm | date:'dd/MM/yyyy HH:mm' }}
+            @if (item.justificativaDecisao) { <p>{{ item.justificativaDecisao }}</p> }
+          </li>
+        }
+      </ul>
+    </details>
+  }
+  @if (dados()?.auditoriaLocal?.length) {
+    <details>
+      <summary>Registros administrativos desta unidade</summary>
+      <ul>
+        @for (evento of dados()?.auditoriaLocal; track evento.id) {
+          <li><strong>{{ rotulos[evento.operacao] }}</strong> · {{ evento.responsavel }} · {{ evento.registradoEm | date:'dd/MM/yyyy HH:mm' }}
+            <p>{{ evento.justificativa }}</p>
+          </li>
+        }
+      </ul>
+    </details>
+  }
+</section>
+
+@if (modo(); as acao) {
+  <dialog [appDialog]="acionador" class="ui-dialog obito-dialog" aria-labelledby="obito-dialog-titulo"
+    aria-describedby="obito-dialog-descricao" [attr.aria-busy]="salvando()" (cancel)="cancelar($event)">
+    <header>
+      <span class="ui-dialog-icon" aria-hidden="true"><i class="bi bi-person-dash"></i></span>
+      <div>
+        <h2 id="obito-dialog-titulo">{{ acao === 'corrigir' ? 'Corrigir registro de óbito' :
+          administrador() ? 'Registrar óbito' : 'Solicitar registro de óbito' }}</h2>
+        <p id="obito-dialog-descricao">{{ nome() }}</p>
+      </div>
+    </header>
+    <form (ngSubmit)="salvar()">
+      <div class="ui-dialog-body">
+        @if (acao === 'registrar') {
+          <div class="ui-dialog-fields">
+            <label>Data do óbito
+              <input type="date" name="dataObito" [(ngModel)]="data" [disabled]="salvando() || desconhecida"
+                [required]="!desconhecida" autofocus>
+            </label>
+            <label>Fonte da informação
+              <select name="fonte" [(ngModel)]="fonte" [disabled]="salvando()" required>
+                <option value="" disabled>Selecione a fonte</option>
+                @for (opcao of fontes; track opcao[0]) { <option [value]="opcao[0]">{{ opcao[1] }}</option> }
+              </select>
+            </label>
+          </div>
+          <label class="ui-dialog-check">
+            <input type="checkbox" name="dataDesconhecida" [(ngModel)]="desconhecida" [disabled]="salvando()">
+            Data exata desconhecida
+          </label>
+          @if (fonte === 'OUTRA') {
+            <label>Descreva a fonte
+              <input name="descricaoFonte" [(ngModel)]="descricaoFonte" maxlength="1000" [disabled]="salvando()" required>
+            </label>
+          }
+          <p class="ui-dialog-note">{{ administrador()
+            ? 'A confirmação valerá para todas as unidades vinculadas e cancelará reservas e inscrições futuras.'
+            : 'A administração da unidade analisará a solicitação. Os efeitos em todas as unidades só começam após a confirmação.' }}</p>
+        } @else {
+          <p class="ui-dialog-note">A correção remove a condição global. Cada vínculo volta a exibir sua situação local. Reservas canceladas e inscrições encerradas permanecem registradas.</p>
+        }
+        <label>Justificativa
+          <textarea name="justificativa" [(ngModel)]="justificativa" maxlength="2000" rows="3" [disabled]="salvando()" required></textarea>
+        </label>
+        <label class="ui-dialog-check">
+          <input type="checkbox" name="confirmouEfeitos" [(ngModel)]="confirmou" [disabled]="salvando()" required>
+          {{ acao === 'corrigir' ? 'Confirmo a correção em todos os vínculos.' :
+            administrador() ? 'Confirmo os efeitos em todas as unidades vinculadas.' : 'Estou ciente dos efeitos de uma eventual confirmação.' }}
+        </label>
+        @if (erro()) { <p class="ui-dialog-error" role="alert">{{ erro() }}</p> }
+      </div>
+      <footer>
+        <button type="button" (click)="cancelar()" [disabled]="salvando()">Cancelar</button>
+        <button type="submit" class="primary" [disabled]="!podeEnviar">{{ salvando() ? 'Salvando…' : acao === 'corrigir'
+          ? 'Confirmar correção' : administrador() ? 'Confirmar óbito' : 'Enviar solicitação' }}</button>
+      </footer>
+    </form>
+  </dialog>
+}

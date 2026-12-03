@@ -14,6 +14,7 @@ import com.pet.buscaativa.entities.Agendamento;
 import com.pet.buscaativa.entities.dto.AgendamentoDTO;
 import com.pet.buscaativa.entities.enums.SituacaoAtendimento;
 import com.pet.buscaativa.entities.enums.StatusPaciente;
+import com.pet.buscaativa.entities.enums.TipoAcompanhamento;
 import com.pet.buscaativa.entities.enums.TipoUsuario;
 import com.pet.buscaativa.services.HistoricoPacienteService;
 import com.pet.buscaativa.services.exceptions.ConflictException;
@@ -34,14 +35,13 @@ public class ReservaIndividualLocalEnsaioService {
     private final HistoricoPacienteService historico;
     private final EntityManager em;
     private final Clock clock;
+    private final EstadoObitoGlobal obitos;
 
     public record Resultado(Long atendimento, Integer versao) {}
 
     @Transactional
     public Resultado criar(AgendamentoDTO dto) {
         var contexto = atores.autorizarOperacional();
-        if (contexto.perfil() != TipoUsuario.ADMINISTRADOR && contexto.perfil() != TipoUsuario.RECEPCAO)
-            throw new AccessDeniedException("Perfil sem permissão para agendar.");
         if (dto == null || dto.id() != null || dto.agendamentoOriginalId() != null
                 || dto.pacienteId() == null || dto.usuarioId() == null || dto.dataAgendamento() == null
                 || dto.turnoAgendamento() == null || dto.horaAtendimento() == null)
@@ -50,6 +50,8 @@ public class ReservaIndividualLocalEnsaioService {
             throw new ValidationException("Não é permitido criar agendamento em data passada.");
         UUID paciente = dto.pacienteId();
         UUID profissional = dto.usuarioId();
+        if (contexto.perfil() == TipoUsuario.PROFISSIONAL && !contexto.ator().equals(profissional))
+            throw new AccessDeniedException("Profissionais só podem agendar na própria agenda.");
         var recursos = coordenacao.bloquear(() -> {
             var locais = coordenacao.identificar(List.of(paciente), contexto.unidade(), true);
             return CoordenacaoEscritaClinicaEnsaio.descoberta(locais, List.of(paciente), contexto, profissional,
@@ -57,10 +59,15 @@ public class ReservaIndividualLocalEnsaioService {
         }, contexto, profissional);
         var local = recursos.vinculos().get(paciente);
         var responsavel = recursos.atores().referencia();
+        obitos.exigirSemObito(local.getPaciente());
         if (!evidencia.analisar(local).comprovada())
             throw new ConflictException("Estado local do acompanhamento pendente de comprovação.");
         if (local.getStatusPaciente() != StatusPaciente.ATIVO)
             throw new ValidationException("Somente pacientes ativos podem ser agendados.");
+        if (contexto.perfil() == TipoUsuario.PROFISSIONAL
+                && local.getTipoAcompanhamento() != TipoAcompanhamento.INDIVIDUAL
+                && local.getTipoAcompanhamento() != TipoAcompanhamento.AMBOS)
+            throw new ValidationException("O vínculo não tem modalidade de atendimento individual.");
         guardasAgenda.validarVagaOperacional(responsavel, local.getPaciente(), dto.dataAgendamento(),
                 dto.turnoAgendamento(), dto.horaAtendimento(), null, local);
         var a = new Agendamento();

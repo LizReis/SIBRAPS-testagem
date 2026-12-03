@@ -3,7 +3,6 @@ package com.pet.buscaativa;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 
-import java.time.LocalDate;
 import java.util.List;
 import java.util.concurrent.Callable;
 import java.util.stream.IntStream;
@@ -84,12 +83,6 @@ class AgendaConcurrencyTests extends AgendaIntegritySupport {
         assertTrue(status == SituacaoAtendimento.AGENDADO || status == SituacaoAtendimento.REMARCADO_ORIGEM);
     }
 
-    private void today() {
-        date = LocalDate.now();
-        tx(() -> { capacity(professional, date, TurnoEnum.MANHA, 10);
-            capacity(colleague, date, TurnoEnum.MANHA, 10); return null; });
-    }
-
     private int changeStatus(Long id, SituacaoAtendimento status) throws Exception {
         return businessStatus(mvc.perform(patch("/api/agendamentos/" + id + "/status")
                 .param("novoStatus", status.name()).param("justificativa", "Retificação sintética após conferência do registro original.").header("Authorization", "Bearer " + tokens.gerarToken(admin)))
@@ -97,7 +90,8 @@ class AgendaConcurrencyTests extends AgendaIntegritySupport {
     }
 
     @Test void p0408CancellationCompetesWithCreation() throws Exception {
-        today(); var original = create("08:00");
+        // Use a data futura da fixture para disputar a vaga sem depender da hora da execução.
+        var original = create("08:00");
         var r = race("P04-cancel-create", List.of(
                 () -> changeStatus(original.id(), SituacaoAtendimento.CANCELADO),
                 () -> post(dto(patient, colleague, "08:00", TurnoEnum.MANHA, null))));

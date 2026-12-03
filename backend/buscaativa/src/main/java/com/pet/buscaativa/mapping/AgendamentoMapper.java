@@ -16,6 +16,8 @@ public interface AgendamentoMapper {
     @Mapping(target = "nomePaciente", source = "paciente.nome")
     @Mapping(target = "tipoAcompanhamento", source = "paciente.tipoAcompanhamento")
     @Mapping(target = "agendamentoOriginalId", source = "agendamentoOriginal.id")
+    @Mapping(target = "motivoCancelamento", ignore = true)
+    @Mapping(target = "frequenciaEmRevisaoObito", ignore = true)
     public AgendamentoDTO toAgendamentoDTO(Agendamento agendamentoEntity);
 
     @Mapping(target = "id", ignore = true)

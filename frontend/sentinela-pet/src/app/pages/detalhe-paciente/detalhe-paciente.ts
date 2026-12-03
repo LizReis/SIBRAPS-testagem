@@ -1,3 +1,6 @@
+import { opcoesInativacaoVinculo, rotuloSituacaoVinculo } from '../../shared/situacao-vinculo';
+import { RegistroObito } from './registro-obito';
+import { UiDialog } from '../../shared/ui-dialog';
 import { interpretarErroHttp } from '../../services/erro-http';
 import {
     CommonModule
@@ -6,7 +9,7 @@ import {
     ChangeDetectorRef,
     DestroyRef,
     Component,
-    HostListener,
+    ViewChild,
     OnInit
 } from '@angular/core';
 import {
@@ -28,19 +31,23 @@ import { contratoExperimental } from '../../services/configuracao-contrato';
 import { ProfissionalService, UsuarioReferencia } from '../../services/profissional/profissional-service';
 import { inject } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { Subscription } from 'rxjs';
+import { combineLatest, distinctUntilChanged, map, Subscription } from 'rxjs';
 import { podeCriarAgendamento, podeEditarPaciente } from '../../auth/permissoes';
 
 @Component({
     selector: 'app-detalhe-paciente',
     standalone: true,
-    imports: [CommonModule, FormsModule, RouterLink],
+    imports: [CommonModule, FormsModule, RouterLink, UiDialog, RegistroObito],
     templateUrl: './detalhe-paciente.html',
-    styleUrl: './detalhe-paciente.css'
+    styleUrls: ['./detalhe-paciente.css', '../../shared/ui-dialog.css']
 })
 export class DetalhePaciente implements OnInit {
     detalhe?: PacienteDetalhe;
     id = '';
+    private vinculo: string | null = null;
+    private referenciasConsulta?: Subscription;
+    private comando?: Subscription;
+    private profissional = false;
     carregando = true;
     erro = '';
     modal: '' | 'encerrar' | 'busca' = '';
@@ -50,8 +57,15 @@ export class DetalhePaciente implements OnInit {
     modalidade = '';
     referencia: string | null | undefined;
     referenciasDisponiveis = false;
+    gatilhoAcaoAdministrativa: HTMLElement | null = null;
     referencias: UsuarioReferencia[] = [];
     motivoReativacao = '';
+    motivoInativacao = '';
+    descricaoInativacao = '';
+    readonly opcoesInativacao = [...opcoesInativacaoVinculo, { valor: 'OBITO', rotulo: 'Óbito' }];
+    @ViewChild(RegistroObito) private registroObito?: RegistroObito;
+    gatilhoModal: HTMLElement | null = null;
+    readonly rotuloSituacaoVinculo = rotuloSituacaoVinculo;
     private readonly cdr = inject(ChangeDetectorRef);
     private readonly destroy = inject(DestroyRef);
     private consulta?: Subscription;
@@ -70,6 +84,7 @@ export class DetalhePaciente implements OnInit {
             next: u => {
                 this.podeGerenciar = ['ADMINISTRADOR', 'PROFISSIONAL'].includes(u.tipoUsuario);
                 this.podeEditar = podeEditarPaciente(u.tipoUsuario);
+                this.profissional = u.tipoUsuario === 'PROFISSIONAL';
                 this.podeAgendar = podeCriarAgendamento(u.tipoUsuario);
                 this.podeAdministrar = contratoExperimental && u.tipoUsuario === 'ADMINISTRADOR';
                 this.cdr.markForCheck();
@@ -81,24 +96,32 @@ export class DetalhePaciente implements OnInit {
         });
     }
     ngOnInit() {
-        this.id = this.route.snapshot.paramMap.get('id') || '';
-        if (!this.id) {
-            this.erro = 'Paciente não informado';
-            this.carregando = false;
-            return
-        }
-        this.carregar()
+        combineLatest([this.route.paramMap, this.route.queryParamMap]).pipe(
+            map(([params, query]) => ({ id: params.get('id') ?? '', vinculo: query.get('vinculo') })),
+            distinctUntilChanged((a, b) => a.id === b.id && a.vinculo === b.vinculo),
+            takeUntilDestroyed(this.destroy),
+        ).subscribe(({ id, vinculo }) => {
+            this.id = id;
+            this.vinculo = vinculo;
+            this.referenciasConsulta?.unsubscribe();
+            this.comando?.unsubscribe();
+            this.salvando = false;
+            this.modal = this.acaoAdministrativa = '';
+            this.sucesso = '';
+            this.carregar();
+        });
     }
     carregar() {
         if (this.salvando) return;
         this.consulta?.unsubscribe();
         this.detalhe = undefined;
-        this.carregando = true;
-        this.erro = '';
+        this.carregando = !!this.id;
+        this.erro = this.id ? '' : 'Usuário não informado.';
+        this.cdr.markForCheck();
+        if (!this.id) return;
         this.consulta = this.service.buscarDetalhe(this.id).pipe(takeUntilDestroyed(this.destroy)).subscribe({
             next: d => {
-                const vinculo = this.route.snapshot.queryParamMap?.get('vinculo');
-                if (vinculo && d.paciente.local?.vinculo !== vinculo) {
+                if (this.vinculo && d.paciente.local?.vinculo !== this.vinculo) {
                     this.detalhe = undefined;
                     this.erro = 'O recurso solicitado não foi encontrado.';
                     this.carregando = false;
@@ -113,7 +136,7 @@ export class DetalhePaciente implements OnInit {
             },
             error: e => {
                 this.detalhe = undefined;
-                this.erro = interpretarErroHttp(e, { padrao: 'Não foi possível carregar os dados deste paciente.' }).mensagem;
+                this.erro = interpretarErroHttp(e, { padrao: 'Não foi possível carregar os dados deste usuário.' }).mensagem;
                 this.carregando = false;
                 this.cdr.markForCheck();
             }
@@ -121,6 +144,10 @@ export class DetalhePaciente implements OnInit {
     }
     get p() {
         return this.detalhe?.paciente
+    }
+    get podeAgendarParaPessoa(): boolean {
+        return this.podeAgendar && this.ativo && (!this.profissional ||
+            this.p?.tipoAcompanhamento === 'INDIVIDUAL' || this.p?.tipoAcompanhamento === 'AMBOS');
     }
     get ativo() {
         return this.p?.statusPaciente === 'ATIVO'
@@ -146,12 +173,32 @@ export class DetalhePaciente implements OnInit {
         const d = (v || '').replace(/\D/g, '');
         return t === 'cpf' ? `•••.${d.slice(3, 6)}.${d.slice(6, 9)}-••` : `•••••••••${d.slice(-6)}`
     }
+    abrirEncerramento(evento: MouseEvent): void {
+        this.erroModal = this.motivo = this.descricao = '';
+        this.gatilhoModal = evento.currentTarget instanceof HTMLElement ? evento.currentTarget : null;
+        this.modal = 'encerrar';
+    }
+
+    private abrirRegistroObito(gatilho: EventTarget | null): void {
+        this.modal = this.acaoAdministrativa = '';
+        this.registroObito?.abrir('registrar', gatilho);
+    }
+
+    obitoAtualizado(mensagem: string): void {
+        this.sucesso = mensagem;
+        this.carregar();
+    }
+
     encerrar() {
+        if (contratoExperimental && this.motivo === 'OBITO' && this.podeGerenciar && this.ativo && !this.salvando) {
+            this.abrirRegistroObito(this.gatilhoModal);
+            return;
+        }
         if (this.salvando || this.carregando || this.vinculoDesatualizado || !this.podeGerenciar || !this.ativo
             || !this.motivo || this.motivo === 'OUTRO' && !this.descricao.trim()) return;
         this.erroModal = '';
         this.salvando = true;
-        this.service.encerrar(this.id, this.motivo, this.descricao, this.p?.local).subscribe({
+        this.comando = this.service.encerrar(this.id, this.motivo, this.descricao, this.p?.local).pipe(takeUntilDestroyed(this.destroy)).subscribe({
             next: () => {
                 this.modal = '';
                 this.salvando = false;
@@ -167,9 +214,10 @@ export class DetalhePaciente implements OnInit {
         })
     }
 
-    abrirAcaoAdministrativa(acao: 'configurar' | 'reativar' | 'inativar'): void {
+    abrirAcaoAdministrativa(acao: 'configurar' | 'reativar' | 'inativar', evento?: MouseEvent): void {
         if (this.salvando || this.carregando || this.vinculoDesatualizado || !this.podeAdministrar || !this.p?.local) return;
         this.acaoAdministrativa = acao;
+        this.gatilhoAcaoAdministrativa = evento?.currentTarget instanceof HTMLElement ? evento.currentTarget : null;
         this.erroModal = '';
         this.modalidade = this.p?.tipoAcompanhamento ?? '';
         this.referencia = this.detalhe?.referenciaInconclusiva
@@ -177,30 +225,53 @@ export class DetalhePaciente implements OnInit {
         this.referenciasDisponiveis = false;
         this.referencias = [];
         this.motivoReativacao = '';
-        if (acao === 'configurar') this.profissionais?.listarElegiveisParaReferencia().subscribe({
-            next: referencias => { this.referencias = referencias; this.referenciasDisponiveis = true; },
-            error: () => this.erroModal = 'Não foi possível consultar profissionais de referência.',
+        this.motivoInativacao = '';
+        this.descricaoInativacao = '';
+        this.referenciasConsulta?.unsubscribe();
+        if (acao === 'configurar') this.referenciasConsulta = this.profissionais?.listarElegiveisParaReferencia().pipe(takeUntilDestroyed(this.destroy)).subscribe({
+            next: referencias => {
+                this.referencias = referencias;
+                this.referenciasDisponiveis = true;
+                this.cdr.markForCheck();
+            },
+            error: () => {
+                this.erroModal = 'Não foi possível consultar profissionais de referência.';
+                this.cdr.markForCheck();
+            },
         });
+    }
+
+    get motivoInativacaoValido(): boolean {
+        return this.opcoesInativacao.some(opcao => opcao.valor === this.motivoInativacao)
+            && (this.motivoInativacao !== 'OUTRO' || !!this.descricaoInativacao.trim());
     }
 
     salvarAcaoAdministrativa(): void {
         const acao = this.acaoAdministrativa;
         const local = this.p?.local;
         if (!acao || !local || this.salvando || this.carregando || this.vinculoDesatualizado || !this.podeAdministrar
-            || (acao === 'reativar' ? !this.p?.statusPaciente || this.ativo : !this.ativo)) return;
+            || (acao === 'reativar' ? !this.p?.statusPaciente || this.ativo || this.p.statusPaciente === 'OBITO' : !this.ativo)) return;
         if ((acao === 'configurar' && (!this.modalidade || !this.referenciasDisponiveis || this.referencia === undefined)) || (acao === 'reativar' && !this.motivoReativacao.trim())) return;
+        if (acao === 'inativar' && !this.motivoInativacaoValido) return;
+        if (acao === 'inativar' && this.motivoInativacao === 'OBITO') {
+            this.abrirRegistroObito(this.gatilhoAcaoAdministrativa);
+            return;
+        }
         const comando = acao === 'configurar'
             ? this.service.configurarAcompanhamento(this.id, this.modalidade, this.referencia ?? null, local)
             : acao === 'reativar'
                 ? this.service.reativarAcompanhamento(this.id, this.motivoReativacao.trim(), local)
-                : this.service.inativarPaciente(this.id, local);
+                : this.motivoInativacao === 'INATIVO'
+                    ? this.service.inativarPaciente(this.id, local)
+                    : this.service.encerrar(this.id, this.motivoInativacao,
+                        this.motivoInativacao === 'OUTRO' ? this.descricaoInativacao.trim() : undefined, local);
         this.salvando = true;
         this.erroModal = '';
-        comando.subscribe({
+        this.comando = comando.pipe(takeUntilDestroyed(this.destroy)).subscribe({
             next: () => {
                 this.salvando = false;
                 this.acaoAdministrativa = '';
-                this.sucesso = 'Acompanhamento atualizado.';
+                this.sucesso = acao === 'inativar' ? 'Encerramento do vínculo registrado.' : 'Acompanhamento atualizado.';
                 this.carregar();
             },
             error: erro => {
@@ -213,11 +284,12 @@ export class DetalhePaciente implements OnInit {
         });
     }
 
-    abrirBuscaAtiva(): void {
+    abrirBuscaAtiva(evento?: MouseEvent): void {
         if (!this.podeRegistrarBusca) return;
         this.descricao = '';
         this.erroModal = '';
         this.sucesso = '';
+        this.gatilhoModal = evento?.currentTarget instanceof HTMLElement ? evento.currentTarget : null;
         this.modal = 'busca';
     }
     get podeRegistrarBusca(): boolean {
@@ -237,7 +309,7 @@ export class DetalhePaciente implements OnInit {
 
         this.salvando = true;
 
-        this.service.registrarBuscaAtiva(this.id, descricao, this.p?.local).subscribe({
+        this.comando = this.service.registrarBuscaAtiva(this.id, descricao, this.p?.local).pipe(takeUntilDestroyed(this.destroy)).subscribe({
             next: () => {
                 this.modal = '';
                 this.descricao = '';
@@ -259,10 +331,10 @@ export class DetalhePaciente implements OnInit {
         });
     }
     abrirHistoricoPaciente() {
-        this.router.navigate(['/pacientes/detalhes', this.id, 'historico'])
+        this.router.navigate(['/pacientes/detalhes', this.id, 'historico'], { queryParams: { vinculo: this.p?.local?.vinculo } })
     }
-    @HostListener('document:keydown.escape') escape() {
-        if (this.salvando) return;
+    escape() {
+        if (this.salvando || this.acaoAdministrativa === 'configurar' || this.acaoAdministrativa === 'inativar') return;
         this.modal = '';
         this.acaoAdministrativa = '';
     }

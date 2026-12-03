@@ -18,7 +18,7 @@ describe('DetalheProfissional', () => {
       imports: [DetalheProfissional],
       providers: [
         provideRouter([]),
-        { provide: ActivatedRoute, useValue: { snapshot: { paramMap: convertToParamMap({ id: profissional.idPublico }) } } },
+        { provide: ActivatedRoute, useValue: { paramMap: of(convertToParamMap({ id: profissional.idPublico })) } },
         { provide: ProfissionalService, useValue: { buscarPorId } },
         { provide: UsuarioLogadoService, useValue: { obterUsuarioLogado: () => of({ idPublico: 'admin-teste', nome: 'Admin Teste', email: 'admin@test.local', tipoUsuario: 'ADMINISTRADOR', unidadeAtuacao: 'CAPS_I' }) } },
       ],

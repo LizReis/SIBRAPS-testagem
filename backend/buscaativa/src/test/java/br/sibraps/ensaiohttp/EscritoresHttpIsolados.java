@@ -32,7 +32,7 @@ import jakarta.servlet.http.HttpServletResponse;
 @TestConfiguration
 @Profile("test & ensaio-estado-local & escritores-http-local & !dev")
 @Import({Cadastro.class, Individual.class, Coletivo.class, ConsultasVinculoController.class,
-        AuditoriaCorrecaoLocalController.class})
+        AuditoriaCorrecaoLocalController.class, br.sibraps.modelovinculo.ObitoGlobalController.class})
 public class EscritoresHttpIsolados {
     public static final String RAIZ = "/api/ensaio-escritores";
     public static final String BANCO = "jdbc:h2:mem:escritores-http-6b1";
@@ -76,6 +76,7 @@ public class EscritoresHttpIsolados {
                             var tipo = metodo.getBeanType();
                             if (Cadastro.class.isAssignableFrom(tipo) || Individual.class.isAssignableFrom(tipo)
                                     || Coletivo.class.isAssignableFrom(tipo) || ConsultasVinculoController.class.isAssignableFrom(tipo)
+                                    || br.sibraps.modelovinculo.ObitoGlobalController.class.isAssignableFrom(tipo)
                                     || (AuditoriaCorrecaoLocalController.class.isAssignableFrom(tipo)
                                         && "GET".equals(req.getMethod())
                                         && Set.of("individual", "coletiva").contains(metodo.getMethod().getName()))

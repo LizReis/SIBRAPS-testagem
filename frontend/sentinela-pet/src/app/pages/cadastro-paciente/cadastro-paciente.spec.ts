@@ -8,6 +8,7 @@ import { CadastroUnicoService } from '../../services/paciente/cadastro-unico-ser
 import { UnidadeSaude, UnidadeSaudeService } from '../../services/unidade-saude-service';
 import { ProfissionalService, UsuarioReferencia } from '../../services/profissional/profissional-service';
 import { CadastroPaciente } from './cadastro-paciente';
+import { UsuarioLogadoService } from '../../services/usuario-logado-service';
 
 describe('CadastroPaciente', () => {
   let component: CadastroPaciente;
@@ -29,6 +30,7 @@ describe('CadastroPaciente', () => {
           conferirDocumentos: vi.fn(() => of({ nome: 'Teste', nomeMae: 'Responsavel', dataNascimento: '2000-01-01' })),
           confirmarVinculo: vi.fn(() => of(void 0)),
         } },
+        { provide: UsuarioLogadoService, useValue: { obterUsuarioLogado: () => of({ unidadeAtuacao: 'USF', usfAtuacaoId: 1 }) } },
         { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => null } } } },
         { provide: Router, useValue: { navigate } },
         { provide: UnidadeSaudeService, useValue: { listarUnidades: () => of([unidade]) } },
@@ -46,6 +48,23 @@ describe('CadastroPaciente', () => {
     fixture = TestBed.createComponent(CadastroPaciente);
     component = fixture.componentInstance;
     fixture.detectChanges();
+  });
+
+  it('preenche a USF de atuação sem habilitar o cadastro em outra USF', () => {
+    expect(component.pacienteForm.controls.usfReferencia.value).toEqual(unidade);
+    component.unidadesSaude = [unidade, { ...unidade, id: 2, nomeUsf: 'Outra USF' }];
+    fixture.changeDetectorRef.markForCheck();
+    fixture.detectChanges();
+    const opcoes: HTMLOptionElement[] = Array.from(fixture.nativeElement.querySelectorAll('#usfReferencia option'));
+    expect(opcoes.find(opcao => opcao.textContent?.includes('Outra USF'))?.disabled).toBe(true);
+  });
+
+  it('transfere o documento ausente e deixa o foco no formulário de cadastro', () => {
+    component.iniciarNovoCadastro({ cpf: '52998224725' });
+    expect(component.pacienteForm.controls.cpf.value).toBe('529.982.247-25');
+    expect(document.activeElement?.id).toBe('nome');
+    component.iniciarNovoCadastro({ cpf: '11144477735' });
+    expect(component.pacienteForm.controls.cpf.value).toBe('529.982.247-25');
   });
 
   function preencherFormulario(situacaoRua = false): void {
@@ -86,7 +105,7 @@ describe('CadastroPaciente', () => {
 
     expect(fixture.nativeElement.querySelector('app-cadastro-existente')).toBeNull();
     expect((fixture.nativeElement.querySelector('h1') as HTMLElement).textContent)
-      .toContain('Editar paciente');
+      .toContain('Editar usuário');
   });
 
   it('vinculo existente confirmado bloqueia o POST legado mesmo se tentar salvar', () => {
@@ -112,7 +131,7 @@ describe('CadastroPaciente', () => {
   });
 
   it('não chama a API quando o formulário está inválido', () => {
-    expect(component.progresso).toBe(0);
+    expect(component.progresso).toBe(6);
     component.salvarPaciente();
     expect(cadastrarPaciente).not.toHaveBeenCalled();
   });

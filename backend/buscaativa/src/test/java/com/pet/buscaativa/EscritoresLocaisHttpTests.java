@@ -43,6 +43,7 @@ import org.springframework.http.MediaType;
 import org.springframework.scheduling.config.TaskManagementConfigUtils;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
@@ -62,6 +63,7 @@ class EscritoresLocaisHttpTests extends SecurityTestSupport {
     private static final String JUSTIFICATIVA = "Correção comprovada no ensaio sintético.";
 
     @Autowired MockMvc mvc;
+    @Autowired org.springframework.jdbc.core.JdbcTemplate jdbc;
     @Autowired ObjectMapper json;
     @Autowired EntityManager em;
     @Autowired TransactionTemplate tx;
@@ -368,7 +370,10 @@ class EscritoresLocaisHttpTests extends SecurityTestSupport {
                     .andExpect(status().isOk()).andExpect(jsonPath("$.selecaoIndeterminada").exists());
         }
         enviar(get(RAIZ + "/auditoria/busca-ativa"), admin, null).andExpect(status().isOk())
-                .andExpect(jsonPath("$.totalElements").value(1));
+                .andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.content[0].nomeAutor").value(recepcao.getNome()))
+                .andExpect(jsonPath("$.content[0].nomeUnidade").value(usfA.getNomeUsf()))
+                .andExpect(jsonPath("$.content[0].idRequisicao").value(requisicao));
         enviar(get(RAIZ + "/auditoria/busca-ativa"), operador, null).andExpect(status().isForbidden());
         enviar(get(RAIZ + "/relatorios/pendencias"), admin, null).andExpect(status().isOk())
                 .andExpect(jsonPath("$.pendentes").value(0));
@@ -377,6 +382,311 @@ class EscritoresLocaisHttpTests extends SecurityTestSupport {
                 .andExpect(content().contentType(MediaType.APPLICATION_PDF));
         enviar(get(RAIZ + "/relatorios/frequencia-grupos/excel"), admin, null).andExpect(status().isOk())
                 .andExpect(content().contentType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"));
+    }
+
+    @Test
+    void disponibilidadeConsolidadaEEscritaUsamHorariosEstritamenteFuturos() throws Exception {
+        var token = login(recepcao);
+        var externo = login(recepcaoB);
+        var clinico = login(profissional);
+        var pessoa = uuid(criarCadastro(token, cadastro("30123456711", "700000000000099",
+                "Disponibilidade", usfA)), "paciente");
+        tx.executeWithoutResult(ignorado -> {
+            for (var dia : List.of(HOJE, HOJE.plusDays(1))) {
+                var oferta = new DisponibilidadeExcecao();
+                oferta.setUsuario(em.find(Usuario.class, profissional.getId()));
+                oferta.setData(dia);
+                oferta.setTurno(TurnoEnum.MANHA);
+                oferta.setCapacidade(dia.equals(HOJE) ? 3 : 1);
+                em.persist(oferta);
+            }
+        });
+        var relogio = PersistenciaIndicadoresLocaisIntegrationTests.RelogioHistorico.HISTORICO;
+        relogio.set(Instant.parse("2026-11-24T12:00:00Z"));
+        String base = RAIZ + "/agendamentos";
+        java.util.function.Supplier<MockHttpServletRequestBuilder> consulta = () -> get(base + "/disponibilidade").param("usuarioId", profissional.getIdPublico().toString())
+                .param("dataInicio", HOJE.minusDays(1).toString()).param("dataFim", HOJE.plusDays(2).toString());
+        enviar(consulta.get(), token, null).andExpect(status().isOk()).andExpect(jsonPath("$.hoje").value(HOJE.toString()))
+                .andExpect(jsonPath("$.dias[0].situacao").value("PASSADO"))
+                .andExpect(jsonPath("$.dias[1].situacao").value("COM_VAGAS"))
+                .andExpect(jsonPath("$.dias[2].vagas").value(1))
+                .andExpect(jsonPath("$.dias[3].situacao").value("SEM_CONFIGURACAO"));
+        enviar(consulta.get(), externo, null).andExpect(status().isNotFound());
+        enviar(consulta.get(), clinico, null).andExpect(status().isOk());
+        for (var terceiro : List.of(outroProfissional, profissionalB)) {
+            var idTerceiro = terceiro.getIdPublico();
+            var outraOferta = get(base + "/disponibilidade").param("usuarioId", idTerceiro.toString())
+                    .param("dataInicio", HOJE.toString()).param("dataFim", HOJE.toString());
+            enviar(outraOferta, clinico, null).andExpect(status().isForbidden());
+            var reservaDeTerceiro = reservaEm(pessoa, HOJE, "09:30");
+            reservaDeTerceiro.put("usuarioId", idTerceiro);
+            enviar(post(base), clinico, reservaDeTerceiro).andExpect(status().isForbidden());
+        }
+        enviar(get(base + "/horarios-disponiveis").param("usuarioId", profissional.getIdPublico().toString())
+                .param("data", HOJE.toString()).param("turno", "MANHA"), token, null)
+                .andExpect(status().isOk()).andExpect(jsonPath("$.horarios[0].hora").value("09:30:00"));
+        for (var tentativa : List.of(reservaEm(pessoa, HOJE.minusDays(1), "09:30"),
+                reservaEm(pessoa, HOJE, "08:30"), reservaEm(pessoa, HOJE, "09:00")))
+            enviar(post(base), clinico, tentativa).andExpect(status().isUnprocessableContent());
+
+        var original = resposta(enviar(post(base), clinico, reservaEm(pessoa, HOJE, "09:30"))
+                .andExpect(status().isCreated()));
+        var rotaOriginal = base + "/" + original.path("id").asLong();
+        enviar(get(rotaOriginal), clinico, null).andExpect(status().isOk())
+                .andExpect(jsonPath("$.usuarioId").value(profissional.getIdPublico().toString()));
+        enviar(get(rotaOriginal + "/remarcacao"), clinico, null).andExpect(status().isOk());
+        var analogo = login(outroProfissional);
+        enviar(get(rotaOriginal), analogo, null).andExpect(status().isNotFound());
+        enviar(get(rotaOriginal + "/remarcacao"), analogo, null).andExpect(status().isNotFound());
+        enviar(statusIndividual(rotaOriginal, original, "CANCELADO"), analogo, null).andExpect(status().isForbidden());
+
+        var futura = resposta(enviar(post(base), login(administracao), reservaEm(pessoa, HOJE.plusDays(1), "09:30"))
+                .andExpect(status().isCreated()));
+        enviar(consulta.get(), token, null).andExpect(status().isOk())
+                .andExpect(jsonPath("$.dias[2].situacao").value("SEM_VAGAS"));
+        enviar(post(base), clinico, reservaEm(pessoa, HOJE.plusDays(1), "10:00")).andExpect(status().isConflict());
+        enviar(statusIndividual(base + "/" + futura.path("id").asLong(), futura, "CANCELADO"), clinico, null)
+                .andExpect(status().isOk());
+        enviar(consulta.get(), token, null).andExpect(status().isOk()).andExpect(jsonPath("$.dias[2].vagas").value(1));
+
+        relogio.set(Instant.parse("2026-11-24T13:30:00Z"));
+        var remarcacao = reservaEm(pessoa, HOJE, "10:00");
+        remarcacao.put("agendamentoOriginalId", original.path("id").asLong());
+        remarcacao.put("version", original.path("version").asInt());
+        enviar(post(base), clinico, remarcacao).andExpect(status().isUnprocessableContent());
+        remarcacao.put("horaAtendimento", "11:00");
+        remarcacao.put("usuarioId", outroProfissional.getIdPublico());
+        enviar(post(base), clinico, remarcacao).andExpect(status().isForbidden());
+        enviar(post(base), analogo, remarcacao).andExpect(status().isForbidden());
+        remarcacao.put("usuarioId", profissional.getIdPublico());
+        enviar(post(base), clinico, remarcacao).andExpect(status().isCreated());
+
+        // A janela de escrita de novas reservas não se aplica a fatos históricos.
+        relogio.set(Instant.parse("2026-11-24T15:00:00Z"));
+        var agendamentos = resposta(enviar(get(base + "/agenda/" + HOJE), token, null).andExpect(status().isOk()));
+        var atendimento = agendamentos.valueStream().filter(a -> a.path("horaAtendimento").asString().equals("11:00:00"))
+                .findFirst().orElseThrow();
+        var rota = base + "/" + atendimento.path("id").asLong();
+        var presente = resposta(enviar(statusIndividual(rota, atendimento, "PRESENTE"), clinico, null).andExpect(status().isOk()));
+        enviar(patch(rota + "/frequencia/correcao"), clinico, Map.of("novaFrequencia", "FALTOU",
+                "version", presente.path("version").asInt(), "justificativa", JUSTIFICATIVA))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.frequenciaAssistencial").value("FALTOU"));
+        var pessoaInativa = criarCadastro(token, cadastro("45317828791", "700000000000102", "Vínculo inativo", usfA));
+        var idInativo = uuid(pessoaInativa, "paciente");
+        enviar(delete(caminho(uuid(pessoaInativa, "vinculo"), idInativo)).param("version", "0"),
+                login(administracao), null).andExpect(status().is2xxSuccessful());
+        enviar(post(base), clinico, reservaEm(idInativo, HOJE.plusDays(1), "09:30"))
+                .andExpect(status().isUnprocessableContent());
+    }
+
+    private Map<String, Object> reservaEm(UUID paciente, LocalDate dia, String hora) {
+        return new java.util.HashMap<>(Map.of("pacienteId", paciente, "usuarioId", profissional.getIdPublico(),
+                "dataAgendamento", dia, "horaAtendimento", hora, "turnoAgendamento", "MANHA"));
+    }
+
+    @Test
+    @Sql("/agenda-migration/h2/V33__registro_global_obito.sql")
+    void obitoGlobalPreservaVinculosFrequenciasEIsolaDecisoesENotificacoes() throws Exception {
+        var outros = tx.execute(ignorado -> List.of(usuario(TipoUsuario.ADMINISTRADOR, usfB),
+                usuario(TipoUsuario.ADMINISTRADOR, usf()), usuario(TipoUsuario.ADMINISTRADOR, null)));
+        tx.executeWithoutResult(ignorado -> em.find(Usuario.class, outros.get(2).getId()).setUnidadeAtuacao(UnidadeAtuacao.CAPS_II));
+        String adminA = login(administracao), adminB = login(outros.get(0));
+        String extra = login(outros.get(1)), caps = login(outros.get(2));
+        String clinicoA = login(profissional), clinicoB = login(profissionalB), recepcaoA = login(recepcao);
+        var dados = cadastro("21234567806", "700000000000072", "Óbito", usfA);
+        var cadastrado = criarCadastro(adminA, dados);
+        UUID paciente = uuid(cadastrado, "paciente"), vinculo = uuid(cadastrado, "vinculo");
+        var cadastroLocal = caminho(vinculo, paciente);
+        var rota = cadastroLocal + "/obito";
+        enviar(post(RAIZ + "/pacientes/cadastro-unico/confirmar-vinculo"), adminB, confirmacao(dados)).andExpect(status().isNoContent());
+        enviar(post(RAIZ + "/pacientes/cadastro-unico/confirmar-vinculo"), caps, confirmacao(dados)).andExpect(status().isNoContent());
+        var global = pacientes.findByIdPublico(paciente).orElseThrow();
+        var locais = vinculos.findByPacienteId(global.getId());
+        var localB = locais.stream().filter(v -> v.getUnidadeChave().equals("USF:" + usfB.getId())).findFirst().orElseThrow();
+        var localCaps = locais.stream().filter(v -> v.getUnidadeChave().equals("CAPS_II")).findFirst().orElseThrow();
+        var rotaB = caminho(localB.getIdPublico(), paciente) + "/obito";
+        var rotaCaps = caminho(localCaps.getIdPublico(), paciente);
+        enviar(patch(caminho(localB.getIdPublico(), paciente) + "/encerrar").param("version", localB.getVersion().toString()),
+                adminB, Map.of("motivo", "ALTA_TERAPEUTICA", "statusPaciente", "ALTA_TERAPEUTICA")).andExpect(status().isOk());
+        enviar(delete(rotaCaps).param("version", localCaps.getVersion().toString()), caps, null).andExpect(status().isOk());
+        var detalhe = RAIZ + "/pacientes/" + paciente + "/detalhe";
+        var detalheObito = RAIZ + "/pacientes/" + paciente + "/obito";
+        enviar(get(detalhe), caps, null).andExpect(status().isOk()).andExpect(jsonPath("$.paciente.nomeUnidade").value("CAPS II"));
+        enviar(get(detalheObito), extra, null).andExpect(status().isNotFound());
+
+        tx.executeWithoutResult(ignorado -> {
+            for (var dia : List.of(HOJE, HOJE.plusDays(2))) {
+                var oferta = new DisponibilidadeExcecao();
+                oferta.setUsuario(em.find(Usuario.class, profissional.getId()));
+                oferta.setData(dia);
+                oferta.setTurno(TurnoEnum.MANHA);
+                oferta.setCapacidade(10);
+                em.persist(oferta);
+            }
+        });
+        var historico = marcar(paciente, recepcaoA, "09:00");
+        var atendimento = RAIZ + "/agendamentos/" + historico.path("id").asLong();
+        enviar(statusIndividual(atendimento, historico, "PRESENTE"), recepcaoA, null).andExpect(status().isOk());
+        var reserva = resposta(enviar(post(RAIZ + "/agendamentos"), recepcaoA, Map.of("pacienteId", paciente,
+                "usuarioId", profissional.getIdPublico(), "dataAgendamento", HOJE.plusDays(2),
+                "horaAtendimento", "09:00", "turnoAgendamento", "MANHA")).andExpect(status().isCreated()));
+        var futuro = RAIZ + "/agendamentos/" + reserva.path("id").asLong();
+        var outra = criarCadastro(adminA, cadastro("38125389113", "700000000000080", "Colega", usfA));
+        UUID colega = uuid(outra, "paciente");
+        var grupoHistorico = resposta(enviar(post(RAIZ + "/grupos"), recepcaoA, Map.of(
+                "tema", "Histórico sintético de grupo", "coordenadorId", profissional.getIdPublico(),
+                "recorrencia", "UNICA", "dataPrimeiraSessao", HOJE.plusDays(1), "horario", "10:00",
+                "participantesIds", List.of(paciente, colega))).andExpect(status().isOk()));
+        long idSessaoRealizada = grupoHistorico.path("sessoes").get(0).asLong();
+        var sessaoRealizada = RAIZ + "/grupos/sessoes/" + idSessaoRealizada;
+        var antesDaSessao = sessaoNaAgenda(HOJE.plusDays(1), idSessaoRealizada, clinicoA);
+        var grupo = resposta(enviar(post(RAIZ + "/grupos"), recepcaoA, Map.of("tema", "Grupo sintético de óbito",
+                "coordenadorId", profissional.getIdPublico(), "recorrencia", "UNICA", "dataPrimeiraSessao", HOJE.plusDays(2),
+                "horario", "10:00", "participantesIds", List.of(paciente, uuid(outra, "paciente")))).andExpect(status().isOk()));
+        long idSessaoFutura = grupo.path("sessoes").get(0).asLong();
+        var sessao = RAIZ + "/grupos/sessoes/" + idSessaoFutura;
+
+        PersistenciaIndicadoresLocaisIntegrationTests.RelogioHistorico.HISTORICO
+                .set(Instant.parse("2026-11-25T14:00:00Z"));
+        enviar(post(sessaoRealizada + "/confirmacao-ocorrencia"), clinicoA,
+                Map.of("ocorreu", true, "version", antesDaSessao.path("version").asInt(), "frequencias",
+                    List.of(Map.of("pacienteId", paciente, "statusPresenca", "PRESENTE"),
+                            Map.of("pacienteId", colega, "statusPresenca", "PRESENTE")))).andExpect(status().isOk());
+        var rotaColega = caminho(uuid(outra, "vinculo"), colega) + "/obito";
+        var semData = pedidoObito(null);
+        enviar(post(rota), recepcaoA, semData).andExpect(status().isForbidden());
+        enviar(post(rota), extra, semData).andExpect(status().isNotFound());
+        enviar(post(rota), adminA, pedidoObito(HOJE.plusDays(2))).andExpect(status().isUnprocessableContent());
+        var aberta = resposta(enviar(post(rota), clinicoA, semData).andExpect(status().isCreated()));
+        String solicitacao = rota + "/solicitacoes/" + uuid(aberta, "id") + "/decisao";
+        enviar(post(rota), clinicoA, pedidoObito(null)).andExpect(status().isConflict());
+        enviar(get(detalhe), recepcaoA, null).andExpect(status().isOk())
+                .andExpect(jsonPath("$.paciente.indicadores.statusPaciente").value("ATIVO"));
+        enviar(get(futuro), recepcaoA, null).andExpect(status().isOk()).andExpect(jsonPath("$.ocupaVaga").value(true));
+        enviar(get(RAIZ + "/notificacoes"), adminA, null).andExpect(status().isOk()).andExpect(jsonPath("$.naoLidas").value(1));
+        enviar(get(RAIZ + "/notificacoes"), adminB, null).andExpect(status().isOk()).andExpect(jsonPath("$.naoLidas").value(0));
+        enviar(post(solicitacao), clinicoA, Map.of("decisao", "REJEITAR", "justificativa", JUSTIFICATIVA))
+                .andExpect(status().isForbidden());
+        enviar(post(solicitacao), adminA, Map.of("decisao", "REJEITAR", "justificativa", JUSTIFICATIVA)).andExpect(status().isOk());
+        enviar(get(detalheObito), clinicoA, null).andExpect(status().isOk()).andExpect(jsonPath("$.solicitacoes[0].situacao").value("REJEITADO"));
+
+        var pedido = resposta(enviar(post(rota), clinicoA, pedidoObito(HOJE.minusDays(1))).andExpect(status().isCreated()));
+        enviar(post(rotaB), clinicoB, pedidoObito(null)).andExpect(status().isCreated());
+        String aprovar = rota + "/solicitacoes/" + uuid(pedido, "id") + "/decisao";
+        var aprovacao = Map.of("decisao", "APROVAR", "justificativa", JUSTIFICATIVA, "confirmouEfeitos", true);
+        jdbc.execute("alter table tb_notificacao_obito add constraint teste_rejeitar_confirmado check (tipo <> 'CONFIRMADO' or destinatario_id <> " + outros.get(0).getId() + ")");
+        try {
+            var falhou = enviar(post(aprovar), adminA, aprovacao).andReturn().getResponse();
+            assertThat(falhou.getStatus()).isGreaterThanOrEqualTo(400);
+            enviar(get(futuro), recepcaoA, null).andExpect(status().isOk()).andExpect(jsonPath("$.ocupaVaga").value(true));
+            assertThat(sessaoNaAgenda(HOJE.plusDays(2), idSessaoFutura, recepcaoA).path("participantes").size()).isEqualTo(2);
+            enviar(get(detalhe), adminA, null).andExpect(status().isOk()).andExpect(jsonPath("$.paciente.indicadores.statusPaciente").value("ATIVO"));
+        } finally {
+            jdbc.execute("alter table tb_notificacao_obito drop constraint teste_rejeitar_confirmado");
+        }
+        enviar(post(aprovar), adminA, aprovacao).andExpect(status().isOk());
+        enviar(post(aprovar), adminA, aprovacao).andExpect(status().isConflict());
+        enviar(post(rotaB), adminB, pedidoObito(null)).andExpect(status().isConflict());
+        enviar(get(detalheObito), clinicoB, null).andExpect(status().isOk()).andExpect(jsonPath("$.solicitacoes[0].situacao").value("SUPERADO"))
+                .andExpect(jsonPath("$.auditoriaLocal").isEmpty());
+        var ordem = resposta(enviar(get(detalheObito), recepcaoA, null).andExpect(status().isOk())
+                .andExpect(jsonPath("$.atual.dataObito").value(HOJE.minusDays(1).toString()))
+                .andExpect(jsonPath("$.solicitacoes").isEmpty())).path("atual");
+        for (var token : List.of(adminA, adminB, caps))
+            enviar(get(detalhe), token, null).andExpect(status().isOk()).andExpect(jsonPath("$.paciente.indicadores.statusPaciente").value("OBITO"));
+        enviar(get(RAIZ + "/pacientes/busca-ativa").param("requisicao", UUID.randomUUID().toString()), adminA, null)
+                .andExpect(status().isOk()).andExpect(jsonPath("$.alertas").isEmpty());
+        enviar(get(atendimento), recepcaoA, null).andExpect(status().isOk())
+                .andExpect(jsonPath("$.frequenciaAssistencial").value("PRESENTE")).andExpect(jsonPath("$.frequenciaEmRevisaoObito").value(true));
+        enviar(get(futuro), recepcaoA, null).andExpect(status().isOk()).andExpect(jsonPath("$.ocupaVaga").value(false))
+                .andExpect(jsonPath("$.frequenciaAssistencial").value("NAO_REGISTRADA"))
+                .andExpect(jsonPath("$.motivoCancelamento").value("Óbito do paciente"));
+        var sessaoFutura = sessaoNaAgenda(HOJE.plusDays(2), idSessaoFutura, recepcaoA);
+        assertThat(sessaoFutura.path("status").asString()).isEqualTo("AGENDADA");
+        assertThat(sessaoFutura.path("participantes").size()).isEqualTo(1);
+        assertThat(sessaoFutura.path("participantes").get(0).path("pacienteId").asString()).isEqualTo(colega.toString());
+        enviar(post(sessao + "/participantes").param("version", sessaoFutura.path("version").asString()),
+                recepcaoA, Map.of("pacienteId", paciente)).andExpect(status().isConflict());
+        enviar(post(RAIZ + "/grupos/" + grupo.path("grupo").asLong() + "/inscricoes-futuras"),
+                clinicoA, Map.of("pacienteId", paciente)).andExpect(status().isConflict());
+        enviar(post(RAIZ + "/agendamentos"), recepcaoA, Map.of("pacienteId", paciente,
+                "usuarioId", profissional.getIdPublico(), "dataAgendamento", HOJE.plusDays(2),
+                "horaAtendimento", "09:30", "turnoAgendamento", "MANHA")).andExpect(status().isConflict());
+        enviar(post(RAIZ + "/agendamentos"), clinicoA, reservaEm(paciente, HOJE.plusDays(2), "09:30"))
+                .andExpect(status().isConflict());
+        enviar(post(RAIZ + "/pacientes/cadastro-unico/confirmar-vinculo"), extra, confirmacao(dados)).andExpect(status().isConflict());
+        enviar(patch(rotaCaps + "/reativar").param("version", localCaps.getVersion().toString()), caps,
+                Map.of("motivo", JUSTIFICATIVA)).andExpect(status().isConflict());
+        var revisoes = RAIZ + "/pendencias/obito/frequencias";
+        var revisao = resposta(enviar(get(revisoes), adminA, null).andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$[0].fonte").value("SESSAO_GRUPO"))
+                .andExpect(jsonPath("$[0].situacao").value("PENDENTE"))
+                .andExpect(jsonPath("$[1].fonte").value("ATENDIMENTO_INDIVIDUAL"))).get(1);
+        var sessoesHistoricas = sessaoNaAgenda(HOJE.plusDays(1), idSessaoRealizada, clinicoA);
+        assertThat(sessoesHistoricas.path("participantes").valueStream()
+                .filter(p -> p.path("pacienteId").asString().equals(paciente.toString()))
+                .findFirst().orElseThrow().path("frequenciaEmRevisaoObito").asBoolean()).isTrue();
+        enviar(get(revisoes), adminB, null).andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
+        enviar(post(rota + "/frequencias/" + uuid(revisao, "id") + "/decisao"), adminA,
+                Map.of("decisao", "DESCONSIDERAR", "justificativa", JUSTIFICATIVA)).andExpect(status().isOk());
+
+        var caixa = RAIZ + "/notificacoes";
+        var notificacao = resposta(enviar(get(caixa), recepcaoA, null).andExpect(status().isOk())
+                .andExpect(jsonPath("$.naoLidas").value(1)).andExpect(jsonPath("$.itens[0].tipo").value("CONFIRMADO"))).path("itens").get(0);
+        enviar(put(caixa + "/" + uuid(notificacao, "id") + "/leitura"), adminA, null).andExpect(status().isNotFound());
+        enviar(put(caixa + "/" + uuid(notificacao, "id") + "/leitura"), recepcaoA, null).andExpect(status().isNoContent());
+        enviar(get(caixa), recepcaoA, null).andExpect(status().isOk()).andExpect(jsonPath("$.naoLidas").value(0));
+        enviar(get(caixa), caps, null).andExpect(status().isOk()).andExpect(jsonPath("$.naoLidas").value(1));
+        enviar(get(caixa), extra, null).andExpect(status().isOk()).andExpect(jsonPath("$.itens").isEmpty());
+        var correcao = Map.of("registro", uuid(ordem, "id"), "justificativa", JUSTIFICATIVA, "confirmouEfeitos", true);
+        enviar(post(rota + "/correcao"), clinicoA, correcao).andExpect(status().isForbidden());
+        enviar(post(rota + "/correcao"), adminA, correcao).andExpect(status().isOk());
+        enviar(get(detalhe), adminA, null).andExpect(status().isOk()).andExpect(jsonPath("$.paciente.indicadores.statusPaciente").value("ATIVO"));
+        enviar(get(detalhe), adminB, null).andExpect(status().isOk()).andExpect(jsonPath("$.paciente.indicadores.statusPaciente").value("ALTA_TERAPEUTICA"));
+        enviar(get(detalhe), caps, null).andExpect(status().isOk()).andExpect(jsonPath("$.paciente.indicadores.statusPaciente").value("INATIVO"));
+        enviar(get(futuro), recepcaoA, null).andExpect(status().isOk()).andExpect(jsonPath("$.ocupaVaga").value(false));
+        enviar(get(revisoes), adminA, null).andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].situacao").value("SEM_EFEITO"))
+                .andExpect(jsonPath("$[1].situacao").value("DESCONSIDERADA"));
+        enviar(get(caixa), caps, null).andExpect(status().isOk()).andExpect(jsonPath("$.naoLidas").value(2));
+        assertThat(jdbc.queryForObject("select count(*) from tb_obito_evento where paciente_id=? and operacao='CONFIRMADO'",
+                Long.class, global.getId())).isEqualTo(1);
+
+        var pronto = new CountDownLatch(3);
+        try (var executor = Executors.newFixedThreadPool(3)) {
+            var um = executor.submit(() -> concorrer(post(rota), adminA, pedidoObito(null), pronto));
+            var dois = executor.submit(() -> concorrer(post(rotaB), adminB, pedidoObito(null), pronto));
+            var reservaConcorrente = executor.submit(() -> concorrer(post(RAIZ + "/agendamentos"), recepcaoA,
+                    Map.of("pacienteId", paciente, "usuarioId", profissional.getIdPublico(), "dataAgendamento", HOJE.plusDays(2),
+                            "horaAtendimento", "09:30", "turnoAgendamento", "MANHA"), pronto));
+            assertThat(List.of(um.get(10, TimeUnit.SECONDS), dois.get(10, TimeUnit.SECONDS))).containsExactlyInAnyOrder(201, 409);
+            assertThat(reservaConcorrente.get(10, TimeUnit.SECONDS)).isIn(201, 409);
+        }
+        enviar(get(RAIZ + "/agendamentos/agenda/" + HOJE.plusDays(2)), recepcaoA, null).andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.ocupaVaga == true)]").isEmpty());
+        enviar(get(detalheObito), adminA, null).andExpect(status().isOk())
+                .andExpect(jsonPath("$.atual.dataObito").isEmpty());
+        enviar(get(revisoes), adminA, null).andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(2));
+        enviar(post(rotaColega), adminA, pedidoObito(HOJE.plusDays(1))).andExpect(status().isCreated());
+        enviar(get(revisoes), adminA, null).andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(2));
+    }
+
+    private JsonNode sessaoNaAgenda(LocalDate dia, long id, String token) throws Exception {
+        return resposta(enviar(get(RAIZ + "/grupos/sessoes").param("dataInicio", dia.toString())
+                .param("dataFim", dia.toString()), token, null).andExpect(status().isOk())).valueStream()
+                .filter(sessao -> sessao.path("id").asLong() == id).findFirst().orElseThrow();
+    }
+
+    private static Map<String, Object> pedidoObito(LocalDate data) {
+        var pedido = new java.util.HashMap<String,Object>();
+        pedido.put("requisicao", UUID.randomUUID());
+        pedido.put("dataObito", data);
+        pedido.put("dataDesconhecida", data == null);
+        pedido.put("fonte", "FAMILIAR");
+        pedido.put("justificativa", JUSTIFICATIVA);
+        pedido.put("confirmouEfeitos", true);
+        return pedido;
     }
 
     @Test
@@ -439,9 +749,16 @@ class EscritoresLocaisHttpTests extends SecurityTestSupport {
     }
 
     private JsonNode marcar(UUID pessoa, String token, String hora) throws Exception {
-        return resposta(enviar(post(RAIZ + "/agendamentos"), token, Map.of("pacienteId", pessoa,
-                "usuarioId", profissional.getIdPublico(), "dataAgendamento", HOJE, "horaAtendimento", hora,
-                "turnoAgendamento", "MANHA")).andExpect(status().isCreated()));
+        var relogio = PersistenciaIndicadoresLocaisIntegrationTests.RelogioHistorico.HISTORICO;
+        var anterior = relogio.get();
+        relogio.set(Instant.parse("2026-11-24T10:00:00Z"));
+        try {
+            return resposta(enviar(post(RAIZ + "/agendamentos"), token, reservaEm(pessoa, HOJE, hora))
+                    .andExpect(status().isCreated()));
+        } finally {
+            if (anterior == null) relogio.remove();
+            else relogio.set(anterior);
+        }
     }
 
     private static MockHttpServletRequestBuilder statusIndividual(String rota, JsonNode agenda, String status) {

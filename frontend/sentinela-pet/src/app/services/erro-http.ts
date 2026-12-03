@@ -1,3 +1,4 @@
+import { textoUsuarioAssistencial } from '../shared/nomenclatura-assistencial';
 import { HttpErrorResponse } from '@angular/common/http';
 
 export interface ErroCampo {
@@ -103,7 +104,7 @@ function camposInvalidos(corpo: CorpoErroHttp): ErroCampo[] {
     if (typeof campo['fieldName'] !== 'string' || !/^[a-z]\w*(?:\.\w+|\[\d+\])*$/.test(campo['fieldName'])) return [];
     const nome = campo['fieldName'];
     if (nome.split('.').some(parte => ['constructor', 'prototype', '__proto__'].includes(parte))) return [];
-    return [{ fieldName: nome, message: textoSeguro(campo['message']) ?? 'Valor inválido.' }];
+    return [{ fieldName: nome, message: textoUsuarioAssistencial(textoSeguro(campo['message']) ?? 'Valor inválido.') }];
   });
 }
 
@@ -130,7 +131,7 @@ export function interpretarErroHttp(erro: unknown, opcoes: { escrita?: boolean; 
 
   return {
     tipo,
-    mensagem,
+    mensagem: textoUsuarioAssistencial(mensagem),
     campos: tipo === 'VALIDATION_FAILED' ? camposInvalidos(corpo) : [],
     correlationId,
     codigo: corpo.codigo,

@@ -67,7 +67,7 @@ public class ConsultasVinculoController {
 
     @GetMapping("/agendamentos/{id}")
     AgendamentoDTO agendamento(@PathVariable Long id) {
-        return fatos.atendimento(id);
+        return fatos.atendimentoDaAgenda(id);
     }
 
     @GetMapping("/agendamentos/agenda/{data}")
@@ -79,6 +79,12 @@ public class ConsultasVinculoController {
     List<AgendamentoDTO> agenda(@RequestParam LocalDate dataInicio, @RequestParam LocalDate dataFim,
             @RequestParam(required = false) UUID profissionalId) {
         return fatos.agenda(dataInicio, dataFim, profissionalId);
+    }
+
+    @GetMapping("/agendamentos/disponibilidade")
+    AgendamentoServiceImpl.DisponibilidadePeriodo disponibilidade(@RequestParam UUID usuarioId,
+            @RequestParam LocalDate dataInicio, @RequestParam LocalDate dataFim) {
+        return fatos.disponibilidade(usuarioId, dataInicio, dataFim);
     }
 
     @GetMapping("/agendamentos/vagas")

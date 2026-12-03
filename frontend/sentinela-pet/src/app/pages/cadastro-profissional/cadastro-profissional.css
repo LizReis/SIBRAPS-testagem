@@ -3,10 +3,8 @@
 }
 
 .container {
-  width: 100%;
-  max-width: 1400px;
-  margin: auto;
-  padding: 28px;
+
+
   color: #0b1d3a;
 }
 
@@ -256,9 +254,7 @@ select.ng-valid.ng-touched {
 }
 
 @media (max-width: 650px) {
-  .container {
-    padding: 18px;
-  }
+
 
   .page-header h1 {
     font-size: 24px;
@@ -284,3 +280,5 @@ select.ng-valid.ng-touched {
     width: 100%;
   }
 }
+
+.form-layout { max-inline-size: 78rem; }

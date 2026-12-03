@@ -1,4 +1,4 @@
-<section class="painel-page" aria-labelledby="painel-title">
+<section class="sibraps-page painel-page" aria-labelledby="painel-title">
   <header class="page-heading">
     <h1 id="painel-title">Painel de Busca Ativa</h1>
     <p>Acompanhe prioridades e indicadores da unidade de forma simples e rápida.</p>
@@ -26,7 +26,7 @@
   @if (erro) {<div class="error-card" role="alert"><span class="material-symbols-outlined">error</span><div><strong>Não foi possível carregar os indicadores do painel.</strong><p>Verifique sua conexão e tente novamente.</p></div><button type="button" (click)="carregar()">Tentar novamente</button></div>}
   @else if (carregando) {<div class="loading" role="status" aria-label="Carregando painel"><div></div><div></div><div></div></div>}
   @else if (dados) {
-    <div class="active-total"><span class="material-symbols-outlined">group</span><strong>Pacientes ativos confirmados</strong><b>{{ dados.totalPacientesAtivos }}</b></div>
+    <div class="active-total"><span class="material-symbols-outlined">group</span><strong>Usuários ativos confirmados</strong><b>{{ dados.totalPacientesAtivos }}</b></div>
     @if (dados.estadoNaoConfirmado != null && dados.estadoNaoConfirmado > 0) {
       <p class="history-note" role="status">{{ dados.estadoNaoConfirmado }} vínculo(s) com estado não confirmado, fora do total de ativos confirmados.</p>
     }
@@ -34,7 +34,7 @@
 
     <div class="charts-grid">
       <article class="panel-card situation">
-        <h2>Situação dos pacientes</h2>
+        <h2>Situação dos usuários</h2>
         <div class="donut-layout">
           <div class="donut-chart" role="img" [attr.aria-label]="descricaoDonut">
             <svg viewBox="0 0 200 200" aria-hidden="true">
@@ -63,9 +63,9 @@
                 }
               }
             </svg>
-            <div class="donut-center"><strong>{{ dados.totalPacientesAtivos }}</strong><span>{{ dados.totalPacientesAtivos === 1 ? 'paciente ativo' : 'pacientes ativos' }}</span></div>
+            <div class="donut-center"><strong>{{ dados.totalPacientesAtivos }}</strong><span>{{ dados.totalPacientesAtivos === 1 ? 'usuário ativo' : 'usuários ativos' }}</span></div>
           </div>
-          <div class="donut-legend" aria-label="Legenda da situação dos pacientes">
+          <div class="donut-legend" aria-label="Legenda da situação dos usuários">
             @for (segmento of segmentosDonut; track segmento.titulo) {
               <div><span [class]="'donut-key ' + segmento.classe"></span><span>{{ segmento.titulo }}</span><strong>{{ segmento.quantidade }} ({{ formatarPercentual(segmento.percentual) }}%)</strong></div>
             }
@@ -99,9 +99,9 @@
       </article>
     </div>
 
-    <article class="panel-card priority"><div class="priority-heading"><h2><span class="material-symbols-outlined">stars</span> Pacientes prioritários</h2><a routerLink="/pacientes">Ver todos <span class="material-symbols-outlined">chevron_right</span></a></div>
-      @if (dados.pacientesPrioritarios.length === 0) {<div class="empty-state"><span class="material-symbols-outlined">verified</span><p>Nenhum paciente prioritário confirmado nesta consulta. Registros inconclusivos podem exigir conferência.</p></div>}
-      @else {<div class="priority-list">@for (paciente of dados.pacientesPrioritarios; track paciente.idPublico) {<div class="patient-row"><span class="avatar">{{ iniciais(paciente.nome) }}</span><div class="patient-name"><strong>{{ paciente.nome }}</strong><small>{{ paciente.idade === null ? 'Idade não informada' : paciente.idade + ' anos' }}</small></div><span [class]="'risk-badge ' + (paciente.classificacaoRisco?.toLowerCase() ?? 'unknown')"><span class="material-symbols-outlined">warning</span>{{ rotuloRisco(paciente.classificacaoRisco) }}</span><div class="needed"><span class="material-symbols-outlined">notification_important</span>{{ paciente.acaoNecessaria }}</div><a class="patient-button" [routerLink]="['/pacientes/detalhes', paciente.idPublico]" [queryParams]="paciente.vinculo ? { vinculo: paciente.vinculo } : null">Ver paciente</a></div>}</div>}
+    <article class="panel-card priority"><div class="priority-heading"><h2><span class="material-symbols-outlined">stars</span> Usuários prioritários</h2><a routerLink="/pacientes">Ver todos <span class="material-symbols-outlined">chevron_right</span></a></div>
+      @if (dados.pacientesPrioritarios.length === 0) {<div class="empty-state"><span class="material-symbols-outlined">verified</span><p>Nenhum usuário prioritário confirmado nesta consulta. Registros inconclusivos podem exigir conferência.</p></div>}
+      @else {<div class="priority-list">@for (paciente of dados.pacientesPrioritarios; track paciente.idPublico) {<div class="patient-row"><span class="avatar">{{ iniciais(paciente.nome) }}</span><div class="patient-name"><strong>{{ paciente.nome }}</strong><small>{{ paciente.idade === null ? 'Idade não informada' : paciente.idade + ' anos' }}</small></div><span [class]="'risk-badge ' + (paciente.classificacaoRisco?.toLowerCase() ?? 'unknown')"><span class="material-symbols-outlined">warning</span>{{ rotuloRisco(paciente.classificacaoRisco) }}</span><div class="needed"><span class="material-symbols-outlined">notification_important</span>{{ paciente.acaoNecessaria }}</div><a class="patient-button" [routerLink]="['/pacientes/detalhes', paciente.idPublico]" [queryParams]="paciente.vinculo ? { vinculo: paciente.vinculo } : null">Ver usuário</a></div>}</div>}
     </article>
     <footer class="info-footer"><span class="material-symbols-outlined">info</span>Os dados são dinâmicos e atualizados conforme os filtros selecionados.</footer>
   }

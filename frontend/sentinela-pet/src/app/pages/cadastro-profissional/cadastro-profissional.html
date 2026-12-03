@@ -1,4 +1,4 @@
-<main class="container">
+<main class="sibraps-page container">
 
   <section class="page-header">
     <h1>{{ modoEdicao ? 'Editar Profissional' : 'Cadastrar Profissional' }}</h1>
@@ -129,7 +129,7 @@
             </option>
           </select>
           <small *ngIf="campoInvalido('tipoUsuario') || errosPorCampo['tipoUsuario']">
-            {{ mensagemErro('tipoUsuario', 'O tipo de usuário deve ser selecionado.') }}
+            {{ mensagemErro('tipoUsuario', 'Selecione o cargo ou a função da conta.') }}
           </small>
         </div>
 

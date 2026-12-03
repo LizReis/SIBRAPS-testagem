@@ -1,0 +1,57 @@
+.ui-dialog {
+    box-sizing: border-box;
+    width: min(36rem, calc(100% - 1.5rem));
+    max-height: calc(100% - 1.5rem);
+    margin: auto;
+    padding: 0;
+    border: 1px solid #cbd8e9;
+    border-radius: 1rem;
+    background: #fff;
+    color: #172b4d;
+    box-shadow: 0 18px 54px #14274244;
+    overflow: auto;
+}
+
+.ui-dialog::backdrop { background: #0f2539a8; }
+.ui-dialog header { display: flex; gap: .85rem; align-items: flex-start; padding: 1.2rem 1.4rem; border-bottom: 1px solid #dce6f2; }
+.ui-dialog-icon { display: grid; place-items: center; flex: 0 0 2.6rem; height: 2.6rem; border-radius: .65rem; color: #004aad; background: #eaf2ff; font-size: 1.2rem; }
+.ui-dialog h2 { font-size: clamp(1.15rem, 4vw, 1.45rem); font-weight: 800; line-height: 1.2; }
+.ui-dialog p { margin-top: .45rem; color: #475569; line-height: 1.45; }
+.ui-dialog-body { display: grid; gap: .9rem; padding: 1.2rem 1.4rem; }
+.ui-dialog-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .85rem; }
+.ui-dialog label, .ui-dialog-field { display: grid; align-content: start; min-width: 0; gap: .4rem; }
+.ui-dialog label { font-weight: 700; }
+.ui-dialog small { color: #475569; font-weight: 400; line-height: 1.45; }
+.ui-dialog :is(input, select, textarea) {
+    width: 100%;
+    min-width: 0;
+    min-height: 2.75rem;
+    box-sizing: border-box;
+    border: 1px solid #a6b8ce;
+    border-radius: .55rem;
+    padding: .55rem .7rem;
+    font: inherit;
+    font-weight: 400;
+    color: #172b4d;
+    background: #fff;
+}
+.ui-dialog textarea { resize: vertical; }
+.ui-dialog :is(input, select, textarea):disabled { background: #f0f4f8; color: #52647d; cursor: not-allowed; }
+.ui-dialog .ui-dialog-note { margin: 0; background: #f0f6ff; padding: .7rem .85rem; border-radius: .5rem; color: #274365; }
+.ui-dialog .ui-dialog-error { margin: 0; background: #fff1f2; padding: .7rem .85rem; border-radius: .5rem; color: #991b1b; }
+.ui-dialog footer { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .65rem; padding: .95rem 1.4rem; background: #f7faff; border-top: 1px solid #dce6f2; }
+.ui-dialog footer button { min-height: 2.75rem; border: 1px solid #b5c8e2; border-radius: .55rem; padding: .55rem .9rem; background: #fff; color: #00428f; font: inherit; font-weight: 750; cursor: pointer; }
+.ui-dialog footer button.primary { color: #fff; background: #004aad; border-color: #004aad; }
+.ui-dialog footer button.danger { color: #fff; background: #b42332; border-color: #b42332; }
+.ui-dialog footer button:disabled { cursor: not-allowed; opacity: .55; }
+.ui-dialog footer button:not(:disabled):hover { box-shadow: inset 0 0 0 1px currentColor; }
+.ui-dialog :is(input, select, textarea, button):focus-visible { outline: 3px solid #1768c7; outline-offset: 3px; }
+
+@media (max-width: 440px) {
+    .ui-dialog-fields { grid-template-columns: 1fr; }
+    .ui-dialog header, .ui-dialog-body, .ui-dialog footer { padding-inline: .9rem; }
+    .ui-dialog footer button { flex: 1 1 auto; }
+}
+
+.ui-dialog label.ui-dialog-check { display: flex; align-items: center; gap: .55rem; min-height: 2.75rem; }
+.ui-dialog .ui-dialog-check input { flex: 0 0 1.15rem; width: 1.15rem; height: 1.15rem; min-height: 0; padding: 0; accent-color: #004aad; }

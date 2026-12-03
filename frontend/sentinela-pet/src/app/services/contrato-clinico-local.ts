@@ -24,6 +24,7 @@ export interface IdentificacaoLocal {
 }
 export interface PacienteLocal extends IdentificacaoLocal {
   unidade: string;
+  nomeUnidade?: string | null;
   versaoCadastro: number;
   cpf: string | null;
   cns: string | null;
@@ -151,7 +152,7 @@ export interface PacienteLocalDetalhe {
 export interface ProntuarioLocal {
   paciente: PacienteLocal;
   atendimentos: import('./paciente/paciente-service').AgendamentoPaciente[];
-  sessoes: { sessao: number; grupo: number; tema: string; data: string; hora: string; status: string; frequencia: string | null; desconsiderado?: boolean }[];
+  sessoes: { sessao: number; grupo: number; tema: string; data: string; hora: string; status: string; frequencia: string | null; desconsiderado?: boolean; emRevisaoObito?: boolean }[];
   historico: (Omit<import('./paciente/paciente-service').HistoricoPacienteEvento, 'titulo' | 'situacaoAtendimento'> & {
     situacao: string | null;
     unidadeOrigem: string;

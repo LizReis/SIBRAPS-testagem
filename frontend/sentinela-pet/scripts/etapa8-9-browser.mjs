@@ -95,6 +95,8 @@ async function scenario(name, viewport, perfil, run) {
     if (method==='POST' && url.pathname==='/api/auth/login') return send({token:'token-exclusivamente-sintetico'});
     if (method==='GET' && url.pathname==='/api/usuarios/me') return send({idPublico:'usuario-sintetico',nome:'Usuário sintético',email:'teste@example.invalid',tipoUsuario:perfil,unidadeAtuacao:'CAPS_I'});
     if (method==='GET' && url.pathname==='/api/inicio/resumo') return send(resumo);
+    if (method==='GET' && url.pathname==='/api/notificacoes') return send({naoLidas:0,itens:[]});
+    if (method==='GET' && url.pathname==='/api/pendencias/obito/solicitacoes' && perfil==='ADMINISTRADOR') return send([]);
     if (method==='GET' && url.pathname==='/api/relatorios/pendencias' && perfil==='ADMINISTRADOR') {
       return filaFalha ? send({code:'SERVICE_UNAVAILABLE'},503) : send({pendentes:1,aprovadas:0,rejeitadas:0,itens:[item],total:1,pagina:0,tamanho:10});
     }
@@ -123,7 +125,7 @@ async function login(page) {
   await fit(page,page.locator('button[type=submit]'));
 }
 try {
-  browser = await chromium.launch({headless:true});
+  browser = await chromium.launch({ headless: true, executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE });
   for (const vp of viewportCases) {
     const n = 'admin-'+vp.width;
     await scenario(n,vp,'ADMINISTRADOR',async (page, state)=>{
@@ -185,7 +187,7 @@ try {
       await page.waitForURL('**/inicio');
       await visible(page.locator('.quick-action[href="/pacientes/novo"]'));
       await layout(page);
-      assert.equal(await page.locator('.quick-action[href="/agenda/novo"]').count(),perfil==='RECEPCAO'?1:0,'Atalho de agendamento conforme perfil');
+      assert.equal(await page.locator('.quick-action[href="/agenda/novo"]').count(),['RECEPCAO','PROFISSIONAL'].includes(perfil)?1:0,'Atalho de agendamento conforme perfil');
       assert.equal(await page.locator('app-sidebar a[href="/pendencias-clinicas"]').count(),0,'Menu de pendências restrito ao administrador');
       await page.goto(base+'/pendencias-clinicas'); await page.waitForURL('**/inicio');
       await visible(page.getByRole('heading',{name:'Visão geral da unidade'}));

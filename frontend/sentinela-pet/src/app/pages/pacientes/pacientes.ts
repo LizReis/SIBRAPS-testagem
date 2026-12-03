@@ -1,3 +1,4 @@
+import { apresentacaoSituacaoVinculo } from '../../shared/situacao-vinculo';
 import { interpretarErroHttp } from '../../services/erro-http';
 import { contratoExperimental } from '../../services/configuracao-contrato';
 import {
@@ -45,6 +46,7 @@ import { podeCadastrarPaciente, podeEditarPaciente } from '../../auth/permissoes
     styleUrl: './pacientes.css'
 })
 export class Pacientes implements OnInit, OnDestroy {
+  readonly apresentacaoSituacaoVinculo = apresentacaoSituacaoVinculo;
     readonly Math = Math;
     termo = '';
     classificacao = '';
@@ -135,7 +137,7 @@ export class Pacientes implements OnInit, OnDestroy {
     private falharConsulta(erro: unknown): void {
         this.dados = undefined;
         this.carregando = false;
-        this.erroConsulta = interpretarErroHttp(erro, { padrao: 'Não foi possível consultar a lista de pacientes.' }).mensagem;
+        this.erroConsulta = interpretarErroHttp(erro, { padrao: 'Não foi possível consultar a lista de usuários.' }).mensagem;
         this.cdr.markForCheck();
     }
     limpar() {

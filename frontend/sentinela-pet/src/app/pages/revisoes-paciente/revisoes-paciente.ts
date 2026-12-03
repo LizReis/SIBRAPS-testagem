@@ -1,3 +1,4 @@
+import { rotuloRevisao } from '../../shared/apresentacao-revisao';
 import { CommonModule } from '@angular/common';
 import { ChangeDetectorRef, Component, DestroyRef, OnInit, inject } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -16,13 +17,13 @@ export interface RegistroRevisavel {
 export function registrosParaConferencia(p: ProntuarioLocal): RegistroRevisavel[] {
   const registros: RegistroRevisavel[] = [
     ...p.atendimentos.map(a => ({ tipo: 'AGENDAMENTO' as const, registro: a.id,
-      descricao: 'Atendimento individual — ' + (a.frequenciaAssistencial ?? 'Frequência não confirmada'),
-      data: [a.dataAgendamento, a.horaAtendimento].filter(Boolean).join(' ') })),
+      descricao: 'Atendimento individual — ' + rotuloRevisao(a.frequenciaAssistencial ?? 'NAO_REGISTRADA'),
+      data: [a.dataAgendamento, a.horaAtendimento].filter(Boolean).join('T') })),
     ...p.sessoes.map(s => ({ tipo: 'SESSAO_GRUPO' as const, registro: s.sessao,
-      descricao: s.tema + ' — ' + (s.frequencia ?? 'Frequência não confirmada'),
-      data: [s.data, s.hora].filter(Boolean).join(' ') })),
+      descricao: s.tema + ' — ' + rotuloRevisao(s.frequencia ?? 'NAO_REGISTRADA'),
+      data: [s.data, s.hora].filter(Boolean).join('T') })),
     ...p.historico.map(h => ({ tipo: 'HISTORICO' as const, registro: h.id,
-      descricao: h.tipo.replaceAll('_', ' '), data: h.ocorridoEm })),
+      descricao: rotuloRevisao(h.tipo), data: h.ocorridoEm })),
   ];
   const unicos = new Map<string, RegistroRevisavel>();
   for (const r of registros) {
@@ -36,9 +37,10 @@ export function registrosParaConferencia(p: ProntuarioLocal): RegistroRevisavel[
   standalone: true,
   imports: [CommonModule, FormsModule, RouterLink],
   templateUrl: './revisoes-paciente.html',
-  styleUrl: '../relatorios/relatorios.css',
+  styleUrls: ['../../shared/admin-page.css', '../../shared/revisao-page.css'],
 })
 export class RevisoesPaciente implements OnInit {
+  readonly rotulo = rotuloRevisao;
   private readonly api = inject(RevisaoClinicaService);
   private readonly usuario = inject(UsuarioLogadoService);
   private readonly route = inject(ActivatedRoute);
@@ -106,6 +108,7 @@ export class RevisoesPaciente implements OnInit {
     if (!this.paciente || !this.vinculo) {
       this.erro = 'Registro não encontrado.';
       this.carregando = false;
+      this.cdr.markForCheck();
       return;
     }
     this.carregando = true;

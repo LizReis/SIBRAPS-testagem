@@ -2,6 +2,7 @@ package com.pet.buscaativa.services.impl;
 
 import java.time.DayOfWeek;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -16,7 +17,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.security.core.context.SecurityContextHolder;
 
 import com.pet.buscaativa.entities.Agendamento;
-import com.pet.buscaativa.entities.BloqueioAgenda;
 import com.pet.buscaativa.entities.Disponibilidade;
 import com.pet.buscaativa.entities.DisponibilidadeExcecao;
 import com.pet.buscaativa.entities.Paciente;
@@ -57,6 +57,7 @@ public class AgendamentoServiceImpl implements AgendamentoService {
     private static final long LIMITE_DIAS_CONSULTA_AGENDA = 62;
 
     private final AgendamentoRepository agendamentoRepository;
+    private final com.pet.buscaativa.repositories.ConflitosAgendaAssistencialRepository conflitosAgenda;
     private final AgendaAssistencialLocks agendaAssistencialLocks;
     private final IntegridadeAgendaAssistencialService integridadeAgendaAssistencial;
     private final com.pet.buscaativa.repositories.SessaoGrupoRepository sessaoGrupoRepository;
@@ -240,6 +241,11 @@ public class AgendamentoServiceImpl implements AgendamentoService {
         validarOferta(usuario, data, turno);
     }
 
+    private void validarHorarioFuturo(LocalDate data, LocalTime hora) {
+        if (!LocalDateTime.of(data, hora).isAfter(LocalDateTime.now(clock)))
+            throw new ValidationException("Selecione um horário posterior ao horário atual.");
+    }
+
     /** Operações de reserva; o caminho factual legado fica intacto até 6.2D. */
     private void validarVagaOperacional(Usuario usuario, Paciente paciente, LocalDate data, TurnoEnum turno,
             LocalTime hora, Long recuperacao) {
@@ -249,6 +255,7 @@ public class AgendamentoServiceImpl implements AgendamentoService {
     void validarVagaOperacional(Usuario usuario, Paciente paciente, LocalDate data, TurnoEnum turno,
             LocalTime hora, Long recuperacao, VinculoAssistencial local) {
         validarHorario(turno, hora);
+        if (recuperacao == null) validarHorarioFuturo(data, hora);
         var instante = new IntegridadeAgendaAssistencialService.Instante(data, hora);
         var exclusao = new IntegridadeAgendaAssistencialService.Exclusao(recuperacao, null);
         var profissional = integridadeAgendaAssistencial.avaliarProfissional(usuario, instante, exclusao);
@@ -256,6 +263,7 @@ public class AgendamentoServiceImpl implements AgendamentoService {
                 : integridadeAgendaAssistencial.avaliarPaciente(local, instante, exclusao);
         validarSinaisDeReserva(profissional, pessoa, recuperacao);
         validarOferta(usuario, data, turno);
+        if (recuperacao == null) validarHorarioFuturo(data, hora);
     }
 
     private void validarSinaisDeReserva(IntegridadeAgendaAssistencialService.Avaliacao profissional,
@@ -404,70 +412,103 @@ public class AgendamentoServiceImpl implements AgendamentoService {
                 3);
     }
 
+    public record DiaDisponibilidade(LocalDate data, String situacao, int vagas) {}
+    public record DisponibilidadePeriodo(LocalDate hoje, List<DiaDisponibilidade> dias) {}
+    private record DataTurno(LocalDate data, TurnoEnum turno) {}
+    private record DiaTurnos(LocalDate data, Map<TurnoEnum, HorariosDisponiveisDTO> turnos) {}
+
     @Override
     public Map<TurnoEnum, Integer> calcularVagasDisponiveis(UUID usuarioIdPublico, LocalDate data) {
-        Usuario usuario = usuarioRepository.findByIdPublico(usuarioIdPublico)
-                .orElseThrow(() -> new ResourceNotFoundException("Usuário não encontrado: " + usuarioIdPublico));
+        return vagas(resolverProfissional(usuarioIdPublico), data);
+    }
 
-        escopoUnidadeService.validarUsuario(usuario);
-        Map<TurnoEnum, Integer> vagasPorTurno = new HashMap<>();
-        vagasPorTurno.put(TurnoEnum.MANHA, 0);
-        vagasPorTurno.put(TurnoEnum.TARDE, 0);
-
-        boolean isBloqueado = bloqueioAgendaRepository.isDataBloqueadaParaUsuario(usuario, data);
-        if (isBloqueado) {
-            return vagasPorTurno;
-        }
-
-        DayOfWeek diaSemana = data.getDayOfWeek();
-
-        List<SituacaoAtendimento> ocupantesVaga = List.of(
-                SituacaoAtendimento.AGENDADO,
-                SituacaoAtendimento.REMARCADO,
-                SituacaoAtendimento.PRESENTE);
-
-        for (TurnoEnum turno : List.of(TurnoEnum.MANHA, TurnoEnum.TARDE)) {
-
-            Integer capacidade = resolverCapacidade(usuario, data, diaSemana, turno);
-
-            if (capacidade == null) {
-                // Sem exceção e sem padrão semanal cadastrado para esse turno -> indisponível
-                continue;
-            }
-
-            int ocupadas = agendamentoRepository.contarVagasOcupadasBySituacoes(usuario, data, turno, ocupantesVaga);
-            vagasPorTurno.put(turno, Math.max(0, capacidade - ocupadas));
-        }
-
-        return vagasPorTurno;
+    public Map<TurnoEnum, Integer> vagas(Usuario usuario, LocalDate data) {
+        var dia = consultarOferta(usuario, data, data).getFirst();
+        return Map.of(TurnoEnum.MANHA, dia.turnos().get(TurnoEnum.MANHA).vagasRestantesTurno(),
+                TurnoEnum.TARDE, dia.turnos().get(TurnoEnum.TARDE).vagasRestantesTurno());
     }
 
     @Override
     public HorariosDisponiveisDTO buscarHorariosDisponiveis(UUID usuarioIdPublico, LocalDate data, TurnoEnum turno) {
+        return horarios(resolverProfissional(usuarioIdPublico), data, turno);
+    }
+
+    public HorariosDisponiveisDTO horarios(Usuario usuario, LocalDate data, TurnoEnum turno) {
         if (data == null || turno == null) throw new ValidationException("Informe a data e o turno da consulta.");
-        if (data.isBefore(LocalDate.now(clock)))
-            throw new ValidationException("Não é permitido consultar horários em data passada.");
-        Usuario usuario = usuarioRepository.findByIdPublico(usuarioIdPublico)
-                .orElseThrow(() -> new ResourceNotFoundException("Usuário não encontrado"));
+        if (data.isBefore(LocalDate.now(clock))) throw new ValidationException("Não é permitido consultar horários em data passada.");
+        return consultarOferta(usuario, data, data).getFirst().turnos().get(turno);
+    }
+
+    public DisponibilidadePeriodo disponibilidade(Usuario usuario, LocalDate inicio, LocalDate fim) {
+        if (inicio == null || fim == null || inicio.isAfter(fim) || inicio.plusDays(61).isBefore(fim))
+            throw new ValidationException("Informe um intervalo válido de até 62 dias.");
+        var hoje = LocalDate.now(clock);
+        var dias = consultarOferta(usuario, inicio, fim).stream().map(dia -> {
+            int vagas = dia.turnos().values().stream().mapToInt(HorariosDisponiveisDTO::vagasRestantesTurno).sum();
+            String situacao;
+            if (dia.data().isBefore(hoje)) situacao = "PASSADO";
+            else if (vagas > 0) situacao = "COM_VAGAS";
+            else if (dia.turnos().values().stream().allMatch(t -> "TURNO_NAO_CONFIGURADO".equals(t.motivoIndisponibilidade())))
+                situacao = "SEM_CONFIGURACAO";
+            else situacao = "SEM_VAGAS";
+            return new DiaDisponibilidade(dia.data(), situacao, vagas);
+        }).toList();
+        return new DisponibilidadePeriodo(hoje, dias);
+    }
+
+    private Usuario resolverProfissional(UUID id) {
+        return usuarioRepository.findByIdPublico(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Usuário não encontrado."));
+    }
+
+    private List<DiaTurnos> consultarOferta(Usuario usuario, LocalDate inicio, LocalDate fim) {
+        if (inicio == null || fim == null) throw new ValidationException("Informe a data da consulta.");
         escopoUnidadeService.validarUsuario(usuario);
-        if (usuario.getTipoUsuario() != TipoUsuario.PROFISSIONAL
-                && usuario.getTipoUsuario() != TipoUsuario.ADMINISTRADOR) {
-            throw new ValidationException("O usuário selecionado não é um profissional habilitado para atendimento.");
+        validarProfissionalElegivelParaReserva(usuario);
+        var agora = LocalDateTime.now(clock);
+        var padrao = new HashMap<DayOfWeek, Map<TurnoEnum, Integer>>();
+        for (var oferta : disponibilidadeRepository.findByUsuario(usuario))
+            padrao.computeIfAbsent(oferta.getDiaDaSemana(), d -> new HashMap<>()).put(oferta.getTurno(), oferta.getCapacidade());
+        var excecoes = new HashMap<DataTurno, Integer>();
+        for (var oferta : disponibilidadeExcecaoRepository.findByUsuarioAndDataBetween(usuario, inicio, fim))
+            excecoes.put(new DataTurno(oferta.getData(), oferta.getTurno()), oferta.getCapacidade());
+        var bloqueios = bloqueioAgendaRepository.findByUsuario(usuario);
+        var consumo = new HashMap<DataTurno, Integer>();
+        var impedimentos = new HashMap<LocalDate, Set<LocalTime>>();
+        for (var faixa : agendamentoRepository.faixasOcupadas(usuario, inicio, fim)) {
+            if (Boolean.TRUE.equals(faixa.getOcupa()) && faixa.getSituacao() != null && SITUACOES_ATIVAS.contains(faixa.getSituacao()))
+                consumo.merge(new DataTurno(faixa.getData(), faixa.getTurno()), 1, Integer::sum);
+            impedimentos.computeIfAbsent(faixa.getData(), d -> new HashSet<>()).add(faixa.getHora());
         }
-        if (bloqueioAgendaRepository.isDataBloqueadaParaUsuario(usuario, data))
-            return new HorariosDisponiveisDTO(turno, 0, "AGENDA_BLOQUEADA", List.of());
-        Integer capacidade = resolverCapacidade(usuario, data, data.getDayOfWeek(), turno);
-        if (capacidade == null)
-            return new HorariosDisponiveisDTO(turno, 0, "TURNO_NAO_CONFIGURADO", List.of());
-        int ocupadas = agendamentoRepository.contarVagasOcupadasBySituacoes(usuario, data, turno, SITUACOES_ATIVAS);
-        int restantes = Math.max(0, capacidade - ocupadas);
-        if (restantes == 0)
-            return new HorariosDisponiveisDTO(turno, 0, "CAPACIDADE_ESGOTADA", List.of());
-        Set<LocalTime> ocupados = new HashSet<>(agendamentoRepository.findHorariosOcupados(usuario, data, turno, SITUACOES_ATIVAS));
-        List<HorarioDisponivelDTO> horarios = new ArrayList<>();
-        for (LocalTime hora : agendaHorarioProperties.grade(turno))
-            horarios.add(new HorarioDisponivelDTO(hora, !ocupados.contains(hora)));
-        return new HorariosDisponiveisDTO(turno, restantes, null, horarios);
+        for (var sessao : conflitosAgenda.horariosSessoes(usuario, inicio, fim))
+            impedimentos.computeIfAbsent(sessao.getData(), d -> new HashSet<>()).add(sessao.getHora());
+
+        return inicio.datesUntil(fim.plusDays(1)).map(data -> {
+            boolean bloqueado = bloqueios.stream().anyMatch(b -> b.getDataInicio() != null && b.getDataFim() != null
+                    && !data.isBefore(b.getDataInicio()) && !data.isAfter(b.getDataFim()));
+            var turnos = new java.util.EnumMap<TurnoEnum, HorariosDisponiveisDTO>(TurnoEnum.class);
+            var semanal = padrao.getOrDefault(data.getDayOfWeek(), Map.of());
+            for (var turno : List.of(TurnoEnum.MANHA, TurnoEnum.TARDE)) {
+                var chave = new DataTurno(data, turno);
+                var capacidade = excecoes.getOrDefault(chave, semanal.get(turno));
+                turnos.put(turno, projetarTurno(data, turno, agora, bloqueado, capacidade,
+                        consumo.getOrDefault(chave, 0), impedimentos.getOrDefault(data, Set.of())));
+            }
+            return new DiaTurnos(data, turnos);
+        }).toList();
+    }
+
+    private HorariosDisponiveisDTO projetarTurno(LocalDate data, TurnoEnum turno, LocalDateTime agora,
+            boolean bloqueado, Integer capacidade, int ocupadas, Set<LocalTime> impedimentos) {
+        if (bloqueado) return new HorariosDisponiveisDTO(turno, 0, "AGENDA_BLOQUEADA", List.of());
+        if (capacidade == null) return new HorariosDisponiveisDTO(turno, 0, "TURNO_NAO_CONFIGURADO", List.of());
+        int saldo = Math.max(0, capacidade - ocupadas);
+        if (saldo == 0) return new HorariosDisponiveisDTO(turno, 0, "CAPACIDADE_ESGOTADA", List.of());
+        var horarios = agendaHorarioProperties.grade(turno).stream()
+                .filter(hora -> LocalDateTime.of(data, hora).isAfter(agora))
+                .map(hora -> new HorarioDisponivelDTO(hora, !impedimentos.contains(hora))).toList();
+        int vagas = Math.min(saldo, (int) horarios.stream().filter(HorarioDisponivelDTO::disponivel).count());
+        return new HorariosDisponiveisDTO(turno, vagas, vagas == 0 ? "SEM_HORARIOS_FUTUROS_LIVRES" : null, horarios);
     }
 
     /**
@@ -505,102 +546,9 @@ public class AgendamentoServiceImpl implements AgendamentoService {
     @Override
     public List<LocalDate> buscarProximasVagasDisponiveis(Usuario usuario, TurnoEnum turno, LocalDate dataInicio,
                                                           int quantidadeDesejada) {
-        escopoUnidadeService.validarUsuario(usuario);
-        List<LocalDate> datasDisponiveis = new ArrayList<>();
-
-        int limiteDiasBusca = 90;
-        LocalDate primeiraData = dataInicio.plusDays(1);
-        LocalDate ultimaData = dataInicio.plusDays(limiteDiasBusca);
-
-        List<Disponibilidade> todasDisponibilidades = disponibilidadeRepository.findByUsuario(usuario);
-        Map<DayOfWeek, Map<TurnoEnum, Disponibilidade>> disponibilidadeMap = new HashMap<>();
-        for (Disponibilidade d : todasDisponibilidades) {
-            disponibilidadeMap
-                    .computeIfAbsent(d.getDiaDaSemana(), k -> new HashMap<>())
-                    .put(d.getTurno(), d);
-        }
-
-        List<BloqueioAgenda> bloqueios = bloqueioAgendaRepository.findByUsuario(usuario);
-        Set<LocalDate> datasBloqueadas = new HashSet<>();
-        for (BloqueioAgenda b : bloqueios) {
-            LocalDate start = b.getDataInicio();
-            LocalDate end = b.getDataFim();
-            if (end == null && start == null)
-                continue;
-
-            LocalDate s = (start == null || start.isBefore(primeiraData)) ? primeiraData : start;
-            LocalDate e = (end == null || end.isAfter(ultimaData)) ? ultimaData : end;
-
-            if (s.isAfter(e))
-                continue;
-
-            LocalDate cursor = s;
-            while (!cursor.isAfter(e)) {
-                datasBloqueadas.add(cursor);
-                cursor = cursor.plusDays(1);
-            }
-        }
-
-        List<Agendamento> agendamentosNoIntervalo = agendamentoRepository
-                .findByUsuarioAndDataAgendamentoBetween(usuario, primeiraData, ultimaData);
-        List<SituacaoAtendimento> ocupantes = List.of(SituacaoAtendimento.AGENDADO, SituacaoAtendimento.REMARCADO,
-                SituacaoAtendimento.PRESENTE);
-
-        Map<LocalDate, Map<TurnoEnum, Integer>> ocupacaoMap = new HashMap<>();
-        for (Agendamento a : agendamentosNoIntervalo) {
-            if (a.getDataAgendamento() == null || a.getTurnoAgendamento() == null || a.getSituacaoAtendimento() == null)
-                continue;
-
-            if (!Boolean.TRUE.equals(a.getOcupaVaga()))
-                continue;
-
-            LocalDate d = a.getDataAgendamento();
-            TurnoEnum t = a.getTurnoAgendamento();
-
-            ocupacaoMap
-                    .computeIfAbsent(d, k -> new HashMap<>())
-                    .merge(t, 1, Integer::sum);
-        }
-
-        LocalDate dataVerificacao = primeiraData;
-        int diasBuscados = 0;
-
-        while (datasDisponiveis.size() < quantidadeDesejada && diasBuscados < limiteDiasBusca) {
-            diasBuscados++;
-
-            if (dataVerificacao.isAfter(ultimaData))
-                break;
-
-            if (datasBloqueadas.contains(dataVerificacao)) {
-                dataVerificacao = dataVerificacao.plusDays(1);
-                continue;
-            }
-
-            DayOfWeek diaSemana = dataVerificacao.getDayOfWeek();
-
-            // Antes: só olhava o padrão semanal (disponibilidadeMap). Agora resolve
-            // considerando também eventuais exceções cadastradas para essa data específica.
-            Integer capacidade = resolverCapacidade(usuario, dataVerificacao, diaSemana, turno);
-
-            if (capacidade == null) {
-                dataVerificacao = dataVerificacao.plusDays(1);
-                continue;
-            }
-
-            int ocupadas = 0;
-            Map<TurnoEnum, Integer> porTurnoCount = ocupacaoMap.get(dataVerificacao);
-            if (porTurnoCount != null && porTurnoCount.get(turno) != null) {
-                ocupadas = porTurnoCount.get(turno);
-            }
-
-            if (ocupadas < capacidade) {
-                datasDisponiveis.add(dataVerificacao);
-            }
-
-            dataVerificacao = dataVerificacao.plusDays(1);
-        }
-
-        return datasDisponiveis;
+        return consultarOferta(usuario, dataInicio.plusDays(1), dataInicio.plusDays(90)).stream()
+                .filter(dia -> dia.turnos().get(turno).vagasRestantesTurno() > 0)
+                .map(DiaTurnos::data).limit(quantidadeDesejada).toList();
     }
 
     @Override

@@ -47,13 +47,25 @@ public record AgendamentoDTO(
         @JsonProperty(access = JsonProperty.Access.READ_ONLY) FrequenciaAssistencial frequenciaAssistencial,
         @JsonProperty(access = JsonProperty.Access.READ_ONLY) Boolean migracaoPendente,
         @JsonProperty(access = JsonProperty.Access.READ_ONLY) String motivoMigracaoPendente,
-        @JsonProperty(access = JsonProperty.Access.READ_ONLY) Boolean ocupaVaga
+        @JsonProperty(access = JsonProperty.Access.READ_ONLY) Boolean ocupaVaga,
+        @JsonProperty(access = JsonProperty.Access.READ_ONLY) String motivoCancelamento,
+        @JsonProperty(access = JsonProperty.Access.READ_ONLY) Boolean frequenciaEmRevisaoObito
 ) {
+    public AgendamentoDTO(Long id, UUID usuarioId, String nomeProfissional, UUID pacienteId, String nomePaciente,
+            TipoAcompanhamento tipoAcompanhamento, LocalDate dataAgendamento, TurnoEnum turnoAgendamento,
+            LocalTime horaAtendimento, SituacaoAtendimento situacaoAtendimento, Long agendamentoOriginalId, Integer version,
+            SituacaoReserva situacaoReserva, FrequenciaAssistencial frequenciaAssistencial, Boolean migracaoPendente,
+            String motivoMigracaoPendente, Boolean ocupaVaga) {
+        this(id, usuarioId, nomeProfissional, pacienteId, nomePaciente, tipoAcompanhamento, dataAgendamento,
+                turnoAgendamento, horaAtendimento, situacaoAtendimento, agendamentoOriginalId, version,
+                situacaoReserva, frequenciaAssistencial, migracaoPendente, motivoMigracaoPendente, ocupaVaga, null, null);
+    }
+
     public AgendamentoDTO(Long id, UUID usuarioId, String nomeProfissional, UUID pacienteId, String nomePaciente,
             TipoAcompanhamento tipoAcompanhamento, LocalDate dataAgendamento, TurnoEnum turnoAgendamento,
             LocalTime horaAtendimento, SituacaoAtendimento situacaoAtendimento, Long agendamentoOriginalId, Integer version) {
         this(id, usuarioId, nomeProfissional, pacienteId, nomePaciente, tipoAcompanhamento, dataAgendamento,
                 turnoAgendamento, horaAtendimento, situacaoAtendimento, agendamentoOriginalId, version,
-                null, null, null, null, null);
+                null, null, null, null, null, null, null);
     }
 }

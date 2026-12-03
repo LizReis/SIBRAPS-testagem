@@ -2,6 +2,7 @@ package com.pet.buscaativa.config;
 
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.client.RestTemplate;
@@ -16,6 +17,9 @@ public class AppConfig {
 
     @Bean
     public RestTemplate restTemplate() {
-        return new RestTemplate();
+        var requests = new SimpleClientHttpRequestFactory();
+        requests.setConnectTimeout(4_000);
+        requests.setReadTimeout(8_000);
+        return new RestTemplate(requests);
     }
 }

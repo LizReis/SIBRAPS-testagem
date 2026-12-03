@@ -1,0 +1,104 @@
+<section class="admin-card" aria-labelledby="pendencias-obito-titulo" [attr.aria-busy]="carregando()">
+  <header class="admin-card-header"><div>
+    <h2 id="pendencias-obito-titulo">Registro de óbito</h2>
+    <p>Analise solicitações e revise frequências posteriores à data conhecida do óbito.</p>
+  </div></header>
+  <div class="admin-filters" aria-label="Tipos de pendência de óbito">
+    <button type="button" class="ui-button" [class.primary]="tipo() === 'solicitacoes'"
+      [attr.aria-pressed]="tipo() === 'solicitacoes'" (click)="selecionar('solicitacoes')">Solicitações de óbito</button>
+    <button type="button" class="ui-button" [class.primary]="tipo() === 'frequencias'"
+      [attr.aria-pressed]="tipo() === 'frequencias'" (click)="selecionar('frequencias')">Frequências para revisão</button>
+  </div>
+  @if (mensagem()) { <p class="admin-state" role="status">{{ mensagem() }}</p> }
+  @if (carregando()) {
+    <p class="admin-state" role="status">Consultando pendências…</p>
+  } @else if (erro()) {
+    <p class="admin-feedback error" role="alert">{{ erro() }} <button type="button" class="ui-button" (click)="carregar(pagina)">Tentar novamente</button></p>
+  } @else if (tipo() === 'solicitacoes') {
+    @for (item of solicitacoes(); track item.id) {
+      <details class="audit-item">
+        <summary><strong>{{ item.nome }}</strong> <span> · {{ rotulos[item.situacao] }}</span></summary>
+        <dl class="audit-fields">
+          <div><dt>Solicitante</dt><dd>{{ item.solicitante }}</dd></div>
+          <div><dt>Solicitada em</dt><dd>{{ item.solicitadaEm | date:'dd/MM/yyyy HH:mm' }}</dd></div>
+          <div><dt>Data do óbito</dt><dd>{{ (item.dataObito | date:'dd/MM/yyyy') || 'Data exata desconhecida' }}</dd></div>
+          <div><dt>Fonte</dt><dd>{{ fontes[item.fonte] }} @if (item.descricaoFonte) { · {{ item.descricaoFonte }} }</dd></div>
+          <div class="full-row"><dt>Justificativa da solicitação</dt><dd>{{ item.justificativa }}</dd></div>
+          @if (item.justificativaDecisao) {
+            <div class="full-row"><dt>Justificativa da decisão</dt><dd>{{ item.justificativaDecisao }}</dd></div>
+          }
+        </dl>
+        <div class="admin-actions obito-acoes">
+          <a class="ui-button" [routerLink]="['/pacientes/detalhes', item.paciente]" [queryParams]="{ vinculo: item.vinculo }">Ver usuário</a>
+          @if (item.situacao === 'PENDENTE') {
+            <button type="button" class="ui-button" (click)="abrir({tipo: 'solicitacao', item, decisao: 'REJEITAR'}, $event)">Rejeitar</button>
+            <button type="button" class="ui-button primary" (click)="abrir({tipo: 'solicitacao', item, decisao: 'APROVAR'}, $event)">Aprovar</button>
+          }
+        </div>
+      </details>
+    } @empty { <p class="admin-state">Nenhuma solicitação de óbito nesta página.</p> }
+  } @else {
+    @for (item of frequencias(); track item.id) {
+      <details class="audit-item">
+        <summary><strong>{{ item.nome }}</strong> <span> · {{ rotulos[item.situacao] }}</span></summary>
+        <dl class="audit-fields">
+          <div><dt>Ocorrência</dt><dd>{{ item.dataOcorrencia | date:'dd/MM/yyyy' }}</dd></div>
+          <div><dt>Tipo</dt><dd>{{ item.fonte === 'SESSAO_GRUPO' ? 'Sessão de grupo' : 'Atendimento individual' }}</dd></div>
+          <div><dt>Frequência registrada</dt><dd>{{ item.frequenciaOriginal === 'PRESENTE' ? 'Presente' : 'Faltou' }}</dd></div>
+          @if (item.justificativaDecisao) {
+            <div class="full-row"><dt>Justificativa da decisão</dt><dd>{{ item.justificativaDecisao }}</dd></div>
+          }
+        </dl>
+        <div class="admin-actions obito-acoes">
+          <a class="ui-button" [routerLink]="['/pacientes/detalhes', item.paciente, 'historico']">Ver histórico do usuário</a>
+          @if (item.sessao !== null) { <a class="ui-button" [routerLink]="['/agenda']">Consultar agenda</a> }
+          @if (item.situacao === 'PENDENTE') {
+            <button type="button" class="ui-button primary"
+              (click)="abrir({tipo: 'frequencia', item, decisao: 'DESCONSIDERAR'}, $event)">Desconsiderar contribuição</button>
+          } @else if (item.situacao === 'DESCONSIDERADA') {
+            <button type="button" class="ui-button"
+              (click)="abrir({tipo: 'frequencia', item, decisao: 'REVERTER'}, $event)">Reverter decisão</button>
+          }
+        </div>
+      </details>
+    } @empty { <p class="admin-state">Nenhuma frequência para revisar nesta página.</p> }
+  }
+  @if (pagina > 0 || solicitacoes().length === 20 || frequencias().length === 20) {
+    <nav class="admin-pagination" aria-label="Paginação de pendências de óbito">
+      <button type="button" class="ui-button" [disabled]="pagina === 0 || carregando()" (click)="carregar(pagina - 1)">Anterior</button>
+      <span aria-live="polite">Página {{ pagina + 1 }}</span>
+      <button type="button" class="ui-button" [disabled]="carregando() || solicitacoes().length + frequencias().length < 20"
+        (click)="carregar(pagina + 1)">Próxima</button>
+    </nav>
+  }
+</section>
+
+@if (acao(); as decisao) {
+  <dialog [appDialog]="acionador" class="ui-dialog" aria-labelledby="decisao-obito-titulo"
+    [attr.aria-busy]="salvando()" (cancel)="cancelar($event)">
+    <header><div><h2 id="decisao-obito-titulo">{{ tituloAcao }}</h2><p>{{ decisao.item.nome }}</p></div></header>
+    <form (ngSubmit)="salvar()">
+      <div class="ui-dialog-body">
+        @if (decisao.decisao === 'APROVAR') {
+          <p class="ui-dialog-note">A aprovação confirma o óbito em todas as unidades vinculadas e cancela as reservas e inscrições futuras do usuário.</p>
+        } @else if (decisao.decisao === 'DESCONSIDERAR') {
+          <p class="ui-dialog-note">O registro original permanece no histórico. Sua contribuição deixa de compor os indicadores após esta decisão.</p>
+        }
+        <label>Justificativa
+          <textarea name="justificativa" [(ngModel)]="justificativa" rows="3" maxlength="2000" [disabled]="salvando()" required autofocus></textarea>
+        </label>
+        @if (decisao.decisao === 'APROVAR') {
+          <label class="ui-dialog-check">
+            <input type="checkbox" name="confirmou" [(ngModel)]="confirmou" [disabled]="salvando()" required>
+            Confirmo os efeitos em todas as unidades vinculadas.
+          </label>
+        }
+        @if (erroAcao()) { <p class="ui-dialog-error" role="alert">{{ erroAcao() }}</p> }
+      </div>
+      <footer>
+        <button type="button" [disabled]="salvando()" (click)="cancelar()">Cancelar</button>
+        <button type="submit" class="primary" [disabled]="!podeEnviar">Confirmar decisão</button>
+      </footer>
+    </form>
+  </dialog>
+}

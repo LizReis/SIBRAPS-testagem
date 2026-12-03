@@ -77,13 +77,13 @@ async function detail(actor,paciente){
 async function shot(page,name){await page.screenshot({path:resolve(output,name+'.png'),animations:'disabled'});}
 async function openForm(page){
   const unidades=expectResponse(page,'GET','/api/unidades-saude',200);
-  await page.goto(base+'/pacientes/novo');await page.getByRole('heading',{name:'Cadastrar paciente',exact:true}).waitFor();
+  await page.goto(base+'/pacientes/novo');await page.getByRole('heading',{name:'Cadastrar usuário',exact:true}).waitFor();
   const dados=await (await unidades).json();
   assert(Array.isArray(dados)&&dados.some(u=>u.nomeUsf==='USF sintética A'),'API deve retornar a USF sintética A');
   await page.locator('#usfReferencia option').filter({hasText:'USF sintética A'}).waitFor({state:'attached'});
 }
 try {
-  browser=await chromium.launch({headless:true});
+  browser=await chromium.launch({ headless: true, executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE });
   let a,b,admin,pessoa,localA,localB;
   await step('login real dos três perfis em contextos independentes',async()=>{
     a=await login('PROFISSIONAL','a');b=await login('RECEPCAO','b');admin=await login('ADMINISTRADOR','a');
@@ -108,11 +108,11 @@ try {
   });
   await step('unidade B não consulta prontuário antes de possuir vínculo',async()=>{
     await get(b,api+'/pacientes/'+pessoa+'/detalhe',404);
-    const p=b.page;await p.goto(base+'/pacientes');await p.getByRole('heading',{name:'Pacientes',exact:true}).waitFor();
+    const p=b.page;await p.goto(base+'/pacientes');await p.getByRole('heading',{name:'Usuários',exact:true}).waitFor();
     const consulta=expectResponse(p,'GET',api+'/pacientes/pesquisa',200,u=>u.searchParams.get('q')===cpf);
     await p.getByPlaceholder('Nome, CPF ou CNS').fill(cpf);
     const r=await consulta;assert.equal((await r.json()).pacientes.length,0,'Sem paciente local na USF B');
-    await p.getByText('Nenhum paciente encontrado.',{exact:true}).waitFor();
+    await p.getByText('Nenhum usuário encontrado.',{exact:true}).waitFor();
   });
   await step('recepção B confirma identidade e cria somente vínculo local',async()=>{
     const p=b.page;await openForm(p);await p.locator('#cpf-existente').fill(cpf);
@@ -120,7 +120,7 @@ try {
     await p.getByRole('button',{name:'Conferir cadastro existente'}).click();
     const identity=await (await consulta).json();assert.equal(identity.nome,nome);
     assert.equal(identity.idPublico,undefined,'Conferência não devolve identidade técnica');
-    await p.getByRole('heading',{name:'Confira com o paciente antes de continuar'}).waitFor();
+    await p.getByRole('heading',{name:'Confira com o usuário antes de continuar'}).waitFor();
     const confirmar=p.getByRole('button',{name:'Confirmar e vincular à minha unidade'});
     assert(await confirmar.isDisabled());await p.locator('app-cadastro-existente input[type=checkbox]').check();
     await p.locator('#modalidade-vinculo').selectOption('GRUPO_TERAPEUTICO');
@@ -134,7 +134,7 @@ try {
   });
   await step('recepção edita cadastro compartilhado sem alterar modalidade local',async()=>{
     const p=b.page;await p.goto(base+'/pacientes/detalhes/'+pessoa+'?vinculo='+localB);
-    await p.getByRole('link',{name:'Editar cadastro compartilhado'}).click();
+    await p.getByRole('link',{name:'Editar Cadastro'}).click();
     await p.waitForURL('**/pacientes/editar/'+pessoa);
     await p.waitForFunction(n=>document.querySelector('#nome')?.value===n,nome);
     assert.equal(await p.locator('#tipoAcompanhamento').count(),0);
@@ -169,7 +169,7 @@ try {
   }
   async function escolherHorario(p,data,hora){
     const vagas=expectResponse(p,'GET',agendaPath+'/vagas',200,u=>u.searchParams.get('data')===data);
-    await p.locator('#data').fill(data);
+    await p.locator(`[data-dia="${data}"]`).click();
     assert((await (await vagas).json()).MANHA>0,'Oferta sintética deve ter vagas pela manhã');
     const horarios=expectResponse(p,'GET',agendaPath+'/horarios-disponiveis',200,u=>u.searchParams.get('data')===data&&u.searchParams.get('turno')==='MANHA');
     await p.locator('.turns button').filter({hasText:/Manhã|Manha/i}).click();
@@ -177,7 +177,15 @@ try {
     assert(disponiveis.horarios.some(h=>h.hora.slice(0,5)===hora&&h.disponivel),'API deve ofertar o horário escolhido: '+hora);
     await p.getByRole('button',{name:hora+' disponível',exact:true}).click();
   }
+  async function ajustarRelogio(instante) {
+    const arquivo=process.env.SIBRAPS_ENSAIO_RELOGIO;
+    assert(arquivo,'Arquivo temporário de relógio obrigatório');
+    await writeFile(arquivo+'.next',instante+'\n',{mode:0o600});
+    await rename(arquivo+'.next',arquivo);
+    for(const c of contexts) for(const p of c.pages()) await p.clock.setSystemTime(new Date(instante));
+  }
   async function criar(hora){
+    await ajustarRelogio('2026-11-24T11:00:00Z');
     const p=recepcaoA.page;
     await p.goto(base+'/agenda/novo');
     await p.getByRole('heading',{name:'Novo Agendamento',exact:true}).waitFor();
@@ -197,6 +205,7 @@ try {
     await p.waitForURL('**/agenda?*');
     assert.equal(dados.situacaoReserva,'AGENDADA');
     assert.equal(dados.frequenciaAssistencial,'NAO_REGISTRADA');
+    await ajustarRelogio('2026-11-24T22:00:00Z');
     return dados;
   }
   async function falta(ag,hora){
@@ -229,7 +238,7 @@ try {
     assert.equal(denied.status(),403);
     const p=await abrirAgenda(a);
     await cartao(p,'09:00').getByRole('button',{name:'Corrigir para Presente'}).click();
-    const confirmar=p.getByRole('button',{name:'Confirmar operação'});
+    const confirmar=p.getByRole('button',{name:'Confirmar correção'});
     assert(await confirmar.isDisabled());
     await p.getByLabel('Justificativa').fill(motivo);
     const resp=expectResponse(p,'PATCH',rota,200);
@@ -275,10 +284,7 @@ try {
     const arquivo=process.env.SIBRAPS_ENSAIO_RELOGIO;
     assert(arquivo,'Arquivo temporário de relógio obrigatório');
     assert.equal((await readFile(arquivo,'utf8')).trim(),'2026-11-24T22:00:00Z');
-    const instante='2026-11-25T22:00:00Z';
-    await writeFile(arquivo+'.next',instante+'\n',{mode:0o600});
-    await rename(arquivo+'.next',arquivo);
-    for(const c of contexts) for(const p of c.pages()) await p.clock.setSystemTime(new Date(instante));
+    await ajustarRelogio('2026-11-25T22:00:00Z');
   }
   await step('falta na remarcação aciona RF22 apenas no vínculo local',async()=>{
     assert.equal((await detail(a,pessoa)).paciente.indicadores.gatilhoVisitaAcionado,false);
@@ -314,7 +320,7 @@ try {
     await item.getByText(alertaConfirmado.avisoAdicional,{exact:true}).waitFor();
     await shot(p,'busca-ativa-rf22');
     const resp=expectResponse(p,'POST',api+'/pacientes/'+pessoa+'/vinculos/'+localA+'/busca-ativa/visualizacao',200);
-    await item.getByRole('button',{name:'Ver paciente',exact:true}).click();
+    await item.getByRole('button',{name:'Ver usuário',exact:true}).click();
     const registro=await (await resp).json();
     assert.equal(registro.evento.tipoEvento,'VISUALIZACAO_ALERTA');
     assert.equal(registro.evento.pacienteId,pessoa);
@@ -329,7 +335,7 @@ try {
     const card=cartao(p,'09:30');
     await card.getByText('Frequência: Faltou',{exact:true}).waitFor();
     await card.getByRole('button',{name:'Corrigir para Presente'}).click();
-    const confirmar=p.getByRole('button',{name:'Confirmar operação'});
+    const confirmar=p.getByRole('button',{name:'Confirmar correção'});
     assert(await confirmar.isDisabled());
     await p.getByLabel('Justificativa').fill('Correção retroativa comprovada em ensaio sintético.');
     const resp=expectResponse(p,'PATCH',agendaPath+'/'+segundo.id+'/frequencia/correcao',200);
@@ -390,7 +396,7 @@ try {
     const retorno=await (await busca).json();
     assert(retorno.pacientes.some(x=>x.idPublico===pessoa&&x.vinculo===localA));
     await p.locator('ul.results button').filter({hasText:nome}).click();
-    await p.getByRole('button',{name:'Adicionar paciente',exact:true}).click();
+    await p.getByRole('button',{name:'Adicionar usuário',exact:true}).click();
     await p.locator('ul.selected').getByText(nome,{exact:true}).waitFor();
     // Select the dynamic option after the other fields and async search have settled.
     await p.locator('#coordenador').selectOption(coordenador);
@@ -534,7 +540,7 @@ try {
     await p.locator('#paciente').fill(cpf);
     assert((await (await busca).json()).pacientes.some(x=>x.idPublico===pessoa&&x.vinculo===localA));
     await p.locator('ul.results button').filter({hasText:nome}).click();
-    await p.getByRole('button',{name:'Adicionar paciente',exact:true}).click();
+    await p.getByRole('button',{name:'Adicionar usuário',exact:true}).click();
     await p.locator('ul.selected').getByText(nome,{exact:true}).waitFor();
     await p.locator('#coordenador').selectOption(coordenador);
     await p.locator('form.ng-valid').waitFor();
@@ -667,10 +673,15 @@ try {
     await p.getByRole('heading',{name:'Revisões clínicas',exact:true}).waitFor();
     return p;
   }
+  function linhaRevisao(p, tipo, id) {
+    const rotulo = { AGENDAMENTO: 'Atendimento individual', SESSAO_GRUPO: 'Sessão de grupo' }[tipo];
+    return p.getByRole('row')
+      .filter({ has: p.getByRole('cell', { name: rotulo, exact: true }) })
+      .filter({ has: p.getByText('Referência ' + id, { exact: true }) });
+  }
   async function solicitarRevisao(tipo,id,motivo){
     const p=await abrirRevisoes();
-    const row=p.getByRole('row').filter({has:p.getByRole('cell',{name:tipo.replaceAll('_',' '),exact:true})}).filter({has:p.getByRole('cell',{name:new RegExp('· '+id+'$')})});
-    await row.getByRole('button',{name:'Selecionar',exact:true}).click();
+    await linhaRevisao(p, tipo, id).getByRole('button',{name:'Selecionar',exact:true}).click();
     const registrar=p.getByRole('button',{name:'Registrar solicitação',exact:true});
     assert(await registrar.isDisabled(),'Justificativa obrigatória na solicitação');
     await p.getByLabel('Justificativa (10 a 2.000 caracteres)').fill('curta');
@@ -810,7 +821,7 @@ try {
     await get(a,rotaDup+'/candidatos',404);await get(b,rotaDup+'/candidatos',403);
     const p=profB.page;await p.goto(base+'/pacientes/detalhes/'+dup+'?vinculo='+vd);
     await p.getByRole('link',{name:'Revisões clínicas',exact:true}).click();
-    await p.getByRole('row').filter({has:p.getByRole('cell',{name:'AGENDAMENTO',exact:true})}).filter({has:p.getByRole('cell',{name:new RegExp('· '+refsDup[1].id+'$')})}).getByRole('button',{name:'Selecionar',exact:true}).click();
+    await linhaRevisao(p, 'AGENDAMENTO', refsDup[1].id).getByRole('button',{name:'Selecionar',exact:true}).click();
     await p.getByLabel('Justificativa (10 a 2.000 caracteres)').fill(justificativaDup);
     const resp=expectResponse(p,'POST',rotaRev,200);
     await p.getByRole('button',{name:'Registrar solicitação',exact:true}).click();
@@ -837,7 +848,7 @@ try {
     await p.getByRole('heading',{name:'Resoluções de frequência',exact:true}).waitFor();
     await p.getByRole('button',{name:'Conferir fatos',exact:true}).click();
     await p.getByRole('heading',{name:'Selecionar registros distintos',exact:true}).waitFor();
-    const label=r=>r.fonte+' · '+r.id+' — Faltou';
+    const label=r=>'Atendimento individual · '+r.id+' — Faltou';
     const valido=p.getByRole('combobox',{name:'Fato válido',exact:true});
     const desconsiderado=p.getByRole('combobox',{name:'Fato a desconsiderar',exact:true});
     for(const campo of [valido,desconsiderado]){
@@ -949,8 +960,12 @@ try {
   async function abrirFilaOrigem(estado){
     const p=adminB.page;await p.goto(base+'/pendencias-clinicas');
     await p.getByRole('heading',{name:'Pendências clínicas',exact:true}).waitFor();
+    const rotulo=estado==='PENDENTE'?'Pendente de revisão':'Decisão aprovada — sem aplicação automática';
     await p.getByLabel('Situação da decisão').selectOption(estado);
-    const row=p.getByRole('row').filter({has:p.getByRole('cell',{name:nomeOrigem,exact:true})});
+    const row=p.getByRole('row')
+      .filter({has:p.getByRole('cell',{name:nomeOrigem,exact:true})})
+      .filter({has:p.getByRole('cell',{name:'HISTORICO · '+histOrigem,exact:true})})
+      .filter({has:p.getByRole('cell',{name:rotulo,exact:true})});
     await row.getByRole('button',{name:'Detalhes',exact:true}).click();
     return p;
   }
@@ -1001,7 +1016,10 @@ try {
     const p=adminB.page;await p.goto(base+'/pacientes/detalhes/'+po+'?vinculo='+vo);
     await p.getByRole('link',{name:'Revisões clínicas',exact:true}).click();
     await p.getByRole('button',{name:'Consultar evidências',exact:true}).click();
-    await p.getByText('Histórico '+histOrigem+' · '+candidato.ocorridoEm,{exact:false}).waitFor();
+    const dataOrigem = candidato.ocorridoEm.slice(0, 10).split('-').reverse().join('/');
+    const horarioOrigem = candidato.ocorridoEm.slice(11, 16);
+    await p.getByRole('heading', {name:'Atendimento individual · '+dataOrigem+' '+horarioOrigem,exact:true}).waitFor();
+    await p.getByText('Histórico '+histOrigem+' · fonte '+candidato.registroFonte,{exact:true}).waitFor();
     await p.getByRole('button',{name:'Selecionar histórico',exact:true}).click();
     const registrar=p.getByRole('button',{name:'Registrar solicitação',exact:true});
     assert(await registrar.isDisabled());
@@ -1036,7 +1054,7 @@ try {
       assert.equal(r.status(),actor===admin?404:403);
     }
     apOrigem=await comandoO(p,caminho,'Aplicar reconhecimento de origem',motivosOrigem.aplicar);
-    await p.getByText('Aplicação: ORIGEM RECONHECIDA',{exact:true}).waitFor();
+    await p.getByText('Aplicação: Origem reconhecida',{exact:true}).waitFor();
     const depois=await auditoriaO(ticketOrigem);
     assert.equal(depois.aplicacao.id,apOrigem);assert.equal(depois.aplicacao.justificativa,motivosOrigem.aplicar);
     assert.deepEqual(depois.prova,audit.prova);assert.deepEqual(depois.decisao,audit.decisao);
@@ -1054,7 +1072,7 @@ try {
     const p=adminB.page;
     const original=await auditoriaO(ticketOrigem);
     revEvento=await comandoO(p,revOrigem+'/origem/aplicacoes/'+apOrigem+'/desfazer','Desfazer aplicação',motivosOrigem.desfazer);
-    await p.getByText('Aplicação: REVERTIDA',{exact:true}).waitFor();
+    await p.getByText('Aplicação: Revertida',{exact:true}).waitFor();
     const revertida=await auditoriaO(ticketOrigem);
     assert.equal(revertida.reversao.id,revEvento);assert.equal(revertida.reversao.justificativa,motivosOrigem.desfazer);
     assert.deepEqual(revertida.aplicacao,original.aplicacao);assert.deepEqual(revertida.decisao,original.decisao);
@@ -1075,7 +1093,7 @@ try {
     assert.equal(anteriorFila.novaSolicitacao,novoTicket);assert.equal(novaFila.solicitacaoAnterior,ticketOrigem);
     assert.equal(novaFila.decisao,null);
     await p.getByRole('link',{name:novoTicket,exact:true}).click();
-    await p.getByText('Aplicação: SEM APLICACAO',{exact:true}).waitFor();
+    await p.getByText('Aplicação: Sem aplicacao',{exact:true}).waitFor();
     assert(await p.getByRole('button',{name:'Aplicar reconhecimento de origem',exact:true}).isDisabled());
     const negada=await adminB.page.request.post(base+revOrigem+'/'+novoTicket+'/origem/aplicar?version='+nova.versaoVinculo,{headers:{Authorization:'Bearer '+adminB.token},data:{justificativa:motivosOrigem.novaAplicacao}});
     assert.equal(negada.status(),409);
@@ -1084,7 +1102,7 @@ try {
     const q=await abrirTrilhaOrigem(novoTicket);
     const novoReconhecimento=await comandoO(q,revOrigem+'/'+novoTicket+'/origem/aplicar','Aplicar reconhecimento de origem',motivosOrigem.novaAplicacao);
     assert.notEqual(novoReconhecimento,apOrigem);
-    await q.getByText('Aplicação: ORIGEM RECONHECIDA',{exact:true}).waitFor();
+    await q.getByText('Aplicação: Origem reconhecida',{exact:true}).waitFor();
     const final=await auditoriaO(novoTicket);
     assert.equal(final.decisao.evento.id,novaDec);assert.equal(final.aplicacao.id,novoReconhecimento);
     assert.equal(final.integridadeEventos,true);
@@ -1151,7 +1169,7 @@ try {
     const recep=b.page;await recep.goto(base+'/painel');
     await itemBusca(recep,casosBusca[0].nome).getByText(casosBusca[0].texto,{exact:true}).waitFor();
     assert.equal(await secBusca(recep).getByRole('button',{name:'Registrar encaminhamento',exact:true}).count(),0);
-    assert.equal(await secBusca(recep).getByRole('button',{name:'Consultar auditoria',exact:true}).count(),0);
+    assert.equal(await secBusca(recep).getByRole('link',{name:'Ver auditoria',exact:true}).count(),0);
   });
   await step('encaminhamentos RNF17 são auditados sem alterar fatos clínicos',async()=>{
     const p=profB.page;
@@ -1195,8 +1213,12 @@ try {
     }
     await get(b,trilhaBusca,403);await get(profB,trilhaBusca,403);
     const q=adminB.page;await q.goto(base+'/painel');
-    await secBusca(q).getByRole('button',{name:'Consultar auditoria',exact:true}).click();
-    for(const {e} of encaminhamentos)await secBusca(q).getByText(e.descricao,{exact:true}).waitFor();
+    await secBusca(q).getByRole('link',{name:'Ver auditoria',exact:true}).click();
+    await q.getByRole('heading',{name:'Auditoria',exact:true}).waitFor();
+    for(const {e} of encaminhamentos){
+      await q.locator('details.audit-item').filter({hasText:e.descricao}).locator(':scope > summary').click();
+      await q.getByText(e.descricao,{exact:true}).waitFor();
+    }
     await shot(q,'busca-auditoria-encaminhamentos');
   });
   await step('RNF17 deduplica solicitações e recusa operações indevidas sem perder trilha',async()=>{
@@ -1240,8 +1262,10 @@ try {
     const semAlerta=await postEnc(profB,{...payload,version:apos.paciente.versao,requisicao:crypto.randomUUID()});
     assert.equal(semAlerta.status(),409,'Não registrar novo encaminhamento quando alerta não existe');
     const depois=await auditoriaBusca(adminB);
-    for(const {e} of encaminhamentos){
-      assert.deepEqual(depois.content.filter(x=>x.tipoEvento==='ENCAMINHAMENTO_ALERTA'&&x.pacienteId===e.pacienteId),[e]);
+    const autor=await get(profB,'/api/usuarios/me');
+    for(const {c,e} of encaminhamentos){
+      const esperado={...e,nomeAutor:autor.nome,nomePaciente:c.nome,nomeUnidade:'USF sintética B'};
+      assert.deepEqual(depois.content.filter(x=>x.tipoEvento==='ENCAMINHAMENTO_ALERTA'&&x.pacienteId===e.pacienteId),[esperado]);
     }
     assert.deepEqual(await get(profB,api+'/pacientes/'+outro.id+'/prontuario'),estadoCasosAntes[1]);
     assert.deepEqual(await estadoClinico(),estadoAantes);
@@ -1278,7 +1302,7 @@ try {
     await p.getByRole('button',{name:'Conferir cadastro existente'}).click();
     const identidade=await (await consulta).json();
     assert.equal(identidade.nome,nome);assert.equal(identidade.idPublico,undefined);
-    await p.getByRole('heading',{name:'Confira com o paciente antes de continuar'}).waitFor();
+    await p.getByRole('heading',{name:'Confira com o usuário antes de continuar'}).waitFor();
     const confirmar=p.getByRole('button',{name:'Confirmar e vincular à minha unidade'});
     assert(await confirmar.isDisabled());
     await p.locator('app-cadastro-existente input[type=checkbox]').check();
@@ -1298,7 +1322,7 @@ try {
     assert.deepEqual((await detail(b,pessoa)).paciente.indicadores,antesB.paciente.indicadores);
     await shot(p,'caps-vinculo-confirmado');
     await p.goto(base+'/pacientes/detalhes/'+pessoa+'?vinculo='+localCaps);
-    await p.getByRole('link',{name:'Editar cadastro compartilhado'}).click();
+    await p.getByRole('link',{name:'Editar Cadastro'}).click();
     await p.waitForURL('**/pacientes/editar/'+pessoa);
     await p.waitForFunction(n=>document.querySelector('#nome')?.value===n,nome);
     assert.equal(await p.locator('#tipoAcompanhamento').count(),0);
@@ -1319,6 +1343,7 @@ try {
     await shot(p,'caps-cadastro-compartilhado');
   });
   await step('CAPS registra e corrige atendimento local sem modificar falta da USF',async()=>{
+    await ajustarRelogio('2026-11-25T11:00:00Z');
     const p=capsRecep.page;
     await p.goto(base+'/agenda/novo');
     await p.getByRole('heading',{name:'Novo Agendamento',exact:true}).waitFor();
@@ -1339,6 +1364,7 @@ try {
     await abrirAgenda(capsRecep,amanha);
     const card=cartao(p,horaCaps);
     await card.getByText('Frequência: Não registrada',{exact:true}).waitFor();
+    await ajustarRelogio('2026-11-26T00:30:00Z');
     const faltaC=expectResponse(p,'PATCH',agendaPath+'/'+ag.id+'/status',200,u=>u.searchParams.get('novoStatus')==='FALTOU');
     await card.getByRole('button',{name:'Registrar falta de '+nome,exact:true}).click();
     const faltou=await (await faltaC).json();
@@ -1351,7 +1377,7 @@ try {
     for(const actor of [a,admin,adminB])assert.equal((await escreverCaps(actor,'patch',rota,dados)).status(),404);
     const q=await abrirAgenda(capsProf,amanha);
     await cartao(q,horaCaps).getByRole('button',{name:'Corrigir para Presente'}).click();
-    const confirmar=q.getByRole('button',{name:'Confirmar operação'});
+    const confirmar=q.getByRole('button',{name:'Confirmar correção'});
     assert(await confirmar.isDisabled());await q.getByLabel('Justificativa').fill(motivoCaps);
     const corr=expectResponse(q,'PATCH',rota,200);
     await confirmar.click();reservaCaps=await (await corr).json();
@@ -1377,6 +1403,7 @@ try {
     await shot(q,'caps-correcao-individual');
   });
   await step('CAPS mantém grupo, auditoria, prontuário e painel separados das USFs',async()=>{
+    await ajustarRelogio('2026-11-25T22:00:00Z');
     const p=capsRecep.page;await p.goto(base+'/grupos-terapeuticos/novo');
     await p.getByRole('heading',{name:'Agendar grupo terapêutico',exact:true}).waitFor();
     await p.locator('#tema').fill(temaCaps);await p.locator('#data').fill(amanha);
@@ -1385,7 +1412,7 @@ try {
     await p.locator('#paciente').fill(cpf);
     assert((await (await busca).json()).pacientes.some(x=>x.idPublico===pessoa&&x.vinculo===localCaps));
     await p.locator('ul.results button').filter({hasText:nome}).click();
-    await p.getByRole('button',{name:'Adicionar paciente',exact:true}).click();
+    await p.getByRole('button',{name:'Adicionar usuário',exact:true}).click();
     await p.locator('ul.selected').getByText(nome,{exact:true}).waitFor();
     await p.locator('#coordenador').selectOption(profCapsId);
     await p.locator('form.ng-valid').waitFor();
@@ -1393,6 +1420,7 @@ try {
     await p.getByRole('button',{name:'Agendar grupo',exact:true}).click();
     const criado=await (await resp).json();grupoCaps=criado.grupo;assert.equal(criado.sessoes.length,1);sessaoCaps=criado.sessoes[0];
     await p.waitForURL('**/grupos-terapeuticos?*');
+    await ajustarRelogio('2026-11-26T00:30:00Z');
     const q=capsProf.page;await q.goto(base+'/grupos-terapeuticos?data='+amanha);
     await q.getByRole('row').filter({hasText:temaCaps}).getByRole('button',{name:/^(Gerenciar|Ver detalhes)$/}).click();
     await q.waitForURL(u=>u.pathname==='/grupos-terapeuticos/detalhes/'+grupoCaps+'/sessao/'+sessaoCaps);

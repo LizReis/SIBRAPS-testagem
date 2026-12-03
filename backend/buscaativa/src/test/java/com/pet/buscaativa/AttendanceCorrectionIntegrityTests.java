@@ -88,7 +88,7 @@ class AttendanceCorrectionIntegrityTests extends AgendaIntegritySupport {
     @MethodSource("activeCollisions")
     void realPatientOrProfessionalCollisionRejectsWithoutAnyPersistedChanges(boolean samePatient, SituacaoAtendimento state)
             throws Exception {
-        date = LocalDate.now().minusDays(10);
+        date = LocalDate.now(agendaClock).minusDays(10);
         var target = absence(patient, professional, date, "08:00");
         tx(() -> { seed(samePatient ? patient : other, samePatient ? colleague : professional, state, date, "08:00"); return null; });
         var before = persisted(target.getId());
@@ -112,7 +112,7 @@ class AttendanceCorrectionIntegrityTests extends AgendaIntegritySupport {
 
     @ParameterizedTest @MethodSource("inactiveNeighbors")
     void inactiveRecordsDoNotBecomeSlotOccupants(boolean samePatient, SituacaoAtendimento state) throws Exception {
-        date = LocalDate.now().minusDays(10);
+        date = LocalDate.now(agendaClock).minusDays(10);
         var target = absence(patient, professional, date, "08:00");
         var neighbor = tx(() -> seed(samePatient ? patient : other, samePatient ? colleague : professional, state, date, "08:00"));
         var before = snapshot(patient, target.getId());
@@ -125,7 +125,7 @@ class AttendanceCorrectionIntegrityTests extends AgendaIntegritySupport {
     }
 
     @Test void e107SamePatientAtDifferentTimesCanBeCorrected() throws Exception {
-        date = LocalDate.now().minusDays(10);
+        date = LocalDate.now(agendaClock).minusDays(10);
         var first = absence(patient, professional, date, "08:00");
         var second = absence(patient, colleague, date, "08:30");
         long rows = appointments.count(), events = history.count();
@@ -139,7 +139,7 @@ class AttendanceCorrectionIntegrityTests extends AgendaIntegritySupport {
     }
 
     @Test void e113ChangedGridDoesNotInvalidateHistoricalFactButStillRejectsNewReservation() throws Exception {
-        date = LocalDate.now().minusDays(10);
+        date = LocalDate.now(agendaClock).minusDays(10);
         var target = absence(patient, professional, date, "08:00");
         var identity = tx(() -> appointments.findAll().stream().filter(a -> a.getId().equals(target.getId()))
                 .map(a -> List.of(a.getPaciente().getId(), a.getUsuario().getId(), a.getDataAgendamento(),
@@ -151,7 +151,7 @@ class AttendanceCorrectionIntegrityTests extends AgendaIntegritySupport {
             assertEquals(200, correct(target.getId()));
             var p = patients.findById(patient.getId()).orElseThrow();
             assertEquals(date, p.getDataUltimaPresenca()); assertEquals(0, p.getCountFaltas());
-            date = LocalDate.now().plusDays(30);
+            date = LocalDate.now(agendaClock).plusDays(30);
             var before = persisted(target.getId());
             assertEquals(422, post(dto("08:00")));
             assertEquals(before, persisted(target.getId()));
@@ -161,7 +161,7 @@ class AttendanceCorrectionIntegrityTests extends AgendaIntegritySupport {
     }
 
     @Test void staleVersionRejectsBeforeChangingStatusOrIndicators() throws Exception {
-        date = LocalDate.now().minusDays(10);
+        date = LocalDate.now(agendaClock).minusDays(10);
         var target = absence(patient, professional, date, "08:00");
         var before = persisted(target.getId());
         assertEquals(409, change(admin, target.getId(), SituacaoAtendimento.PRESENTE, target.getVersion() + 1));
@@ -169,7 +169,7 @@ class AttendanceCorrectionIntegrityTests extends AgendaIntegritySupport {
     }
 
     @Test void receptionCannotCorrectAbsenceEvenWhenOfferIsAbsent() throws Exception {
-        date = LocalDate.now().minusDays(10);
+        date = LocalDate.now(agendaClock).minusDays(10);
         var target = absence(patient, professional, date, "08:00");
         var reception = tx(() -> user(TipoUsuario.RECEPCAO, UnidadeAtuacao.CAPS_AD));
         var before = persisted(target.getId());
@@ -178,7 +178,7 @@ class AttendanceCorrectionIntegrityTests extends AgendaIntegritySupport {
     }
 
     @Test void foreignUnitCannotCorrectAbsence() throws Exception {
-        date = LocalDate.now().minusDays(10);
+        date = LocalDate.now(agendaClock).minusDays(10);
         var target = absence(patient, professional, date, "08:00");
         var foreign = tx(() -> user(TipoUsuario.ADMINISTRADOR, UnidadeAtuacao.CAPS_I));
         var before = persisted(target.getId());
@@ -187,7 +187,7 @@ class AttendanceCorrectionIntegrityTests extends AgendaIntegritySupport {
     }
 
     @Test void sameUnitColleagueCannotCorrectAfterStageThree() throws Exception {
-        date = LocalDate.now().minusDays(10);
+        date = LocalDate.now(agendaClock).minusDays(10);
         var target = absence(patient, professional, date, "08:00");
         var before = persisted(target.getId());
         assertEquals(403, change(colleague, target.getId(), SituacaoAtendimento.PRESENTE, null));
@@ -203,7 +203,7 @@ class AttendanceCorrectionIntegrityTests extends AgendaIntegritySupport {
 
     @ParameterizedTest @EnumSource(value = SituacaoAtendimento.class, names = {"CANCELADO", "REMARCADO_ORIGEM"})
     void cancellationRegularizationIsNotIntroduced(SituacaoAtendimento original) throws Exception {
-        date = LocalDate.now().minusDays(10);
+        date = LocalDate.now(agendaClock).minusDays(10);
         var target = tx(() -> seed(patient, professional, original, date, "08:00"));
         var before = persisted(target.getId());
         assertEquals(422, correct(target.getId()));
@@ -213,7 +213,7 @@ class AttendanceCorrectionIntegrityTests extends AgendaIntegritySupport {
     @ParameterizedTest @EnumSource(value = SituacaoAtendimento.class, names = {"PRESENTE", "FALTOU"})
     void initialFrequencyRegistrationRetainsOperationalPermissionAndDoesNotReacquireOffer(SituacaoAtendimento next)
             throws Exception {
-        date = LocalDate.now();
+        date = LocalDate.now(agendaClock);
         var target = tx(() -> seed(patient, professional, SituacaoAtendimento.AGENDADO, date, "08:00"));
         var reception = tx(() -> user(TipoUsuario.RECEPCAO, UnidadeAtuacao.CAPS_AD));
         assertEquals(200, change(reception, target.getId(), next, null));
@@ -234,7 +234,7 @@ class AttendanceCorrectionIntegrityTests extends AgendaIntegritySupport {
 
     @ParameterizedTest @ValueSource(booleans = {false, true})
     void chronologicalIndicatorsIncludeEarlierAndLaterGroupAttendance(boolean laterPresence) throws Exception {
-        date = LocalDate.now().minusDays(10);
+        date = LocalDate.now(agendaClock).minusDays(10);
         var target = absence(patient, professional, date, "08:00");
         tx(() -> {
             var p = patients.findById(patient.getId()).orElseThrow(); p.setTipoAcompanhamento(TipoAcompanhamento.AMBOS);
@@ -264,7 +264,7 @@ class AttendanceCorrectionIntegrityTests extends AgendaIntegritySupport {
     }
 
     @Test void lateHistoryFailureRollsBackStatusIndicatorsAndHistoryTogether() {
-        date = LocalDate.now().minusDays(10);
+        date = LocalDate.now(agendaClock).minusDays(10);
         var target = absence(patient, professional, date, "08:00");
         var before = persisted(target.getId());
         doThrow(new IllegalStateException("synthetic history failure")).when(histories)
@@ -278,7 +278,7 @@ class AttendanceCorrectionIntegrityTests extends AgendaIntegritySupport {
 
     @RepeatedTest(3)
     void e110CorrectionAndCreationOfSamePatientSlotHaveOneWinner() throws Exception {
-        date = LocalDate.now();
+        date = LocalDate.now(agendaClock);
         tx(() -> { capacity(colleague, date, TurnoEnum.MANHA, 10); return null; });
         var target = absence(patient, professional, date, "08:00");
         long rows = appointments.count(), events = history.count();
@@ -293,7 +293,7 @@ class AttendanceCorrectionIntegrityTests extends AgendaIntegritySupport {
 
     @RepeatedTest(3)
     void e111SamePatientConflictingCorrectionsAreSerializedAcrossProfessionals() throws Exception {
-        date = LocalDate.now().minusDays(10);
+        date = LocalDate.now(agendaClock).minusDays(10);
         var first = absence(patient, professional, date, "08:00");
         var second = absence(patient, colleague, date, "08:00");
         long rows = appointments.count(), events = history.count();
@@ -308,7 +308,7 @@ class AttendanceCorrectionIntegrityTests extends AgendaIntegritySupport {
 
     @RepeatedTest(3)
     void sameProfessionalConflictingCorrectionsAreSerializedAcrossPatients() throws Exception {
-        date = LocalDate.now().minusDays(10);
+        date = LocalDate.now(agendaClock).minusDays(10);
         var first = absence(patient, professional, date, "08:00");
         var second = absence(other, professional, date, "08:00");
         long rows = appointments.count(), events = history.count();
@@ -322,7 +322,7 @@ class AttendanceCorrectionIntegrityTests extends AgendaIntegritySupport {
 
     @RepeatedTest(3)
     void e112CorrectionAndReschedulePreserveIndependentFactAndReservation() throws Exception {
-        var target = absence(patient, professional, LocalDate.now().minusDays(10), "08:00");
+        var target = absence(patient, professional, LocalDate.now(agendaClock).minusDays(10), "08:00");
         long rows = appointments.count(), events = history.count();
         var result = race("E1-12-correct-reschedule", List.of(
                 () -> correct(target.getId()), () -> post(dto(patient, colleague, "08:30", TurnoEnum.MANHA, target.getId()))));
@@ -341,7 +341,7 @@ class AttendanceCorrectionIntegrityTests extends AgendaIntegritySupport {
 
     @RepeatedTest(3)
     void correctionAndOtherRecordReactivationCannotAcquireTheSameSlot() throws Exception {
-        date = LocalDate.now();
+        date = LocalDate.now(agendaClock);
         tx(() -> { capacity(colleague, date, TurnoEnum.MANHA, 10); return null; });
         var target = absence(patient, professional, date, "08:00");
         var canceled = tx(() -> seed(patient, colleague, SituacaoAtendimento.CANCELADO, date, "08:00"));
@@ -354,7 +354,7 @@ class AttendanceCorrectionIntegrityTests extends AgendaIntegritySupport {
 
     @RepeatedTest(3)
     void twoCorrectionsOfSameVersionCommitOnlyOnce() throws Exception {
-        date = LocalDate.now().minusDays(10);
+        date = LocalDate.now(agendaClock).minusDays(10);
         var target = absence(patient, professional, date, "08:00");
         long rows = appointments.count(), events = history.count();
         assertEquals(new RaceResult(1, 1), race("E1-correct-version", List.of(
@@ -366,7 +366,7 @@ class AttendanceCorrectionIntegrityTests extends AgendaIntegritySupport {
     }
 
     @Test void e108IndependentCorrectionsCanBothCommitWithoutOffer() throws Exception {
-        date = LocalDate.now().minusDays(10);
+        date = LocalDate.now(agendaClock).minusDays(10);
         var first = absence(patient, professional, date, "08:00");
         var second = absence(other, colleague, date, "08:00");
         long rows = appointments.count(), events = history.count();

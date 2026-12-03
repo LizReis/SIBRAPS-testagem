@@ -20,18 +20,19 @@ export class Sidebar implements OnInit {
     { label: 'Início', route: '/inicio', icon: 'bi-house' },
     { label: 'Painel', route: '/painel', icon: 'bi-bar-chart' },
     { label: 'Agenda', route: '/agenda', icon: 'bi-calendar3' },
-    { label: 'Pacientes', route: '/pacientes', icon: 'bi-people' },
+    { label: 'Usuários', route: '/pacientes', icon: 'bi-people' },
     { label: 'Profissionais', route: '/profissionais', icon: 'bi-person-plus' },
     { label: 'Grupo Terapêutico', route: '/grupos-terapeuticos', icon: 'bi-people-fill' },
     { label: 'Relatórios', route: '/relatorios', icon: 'bi-file-earmark-medical' },
     { label: 'Pendências clínicas', route: '/pendencias-clinicas', icon: 'bi-clipboard-exclamation' },
+    { label: 'Auditoria', route: '/auditoria', icon: 'bi-journal-text' },
   ];
 
   menuItems = this.menuParaPerfil();
 
   private menuParaPerfil(perfil?: string) {
     return this.todosMenuItems.filter(item => {
-      if (item.route === '/pendencias-clinicas') return perfil === 'ADMINISTRADOR';
+      if (item.route === '/pendencias-clinicas' || item.route === '/auditoria') return perfil === 'ADMINISTRADOR';
       if (item.route === '/profissionais') return perfil === 'ADMINISTRADOR' || perfil === 'RECEPCAO';
       return true;
     });

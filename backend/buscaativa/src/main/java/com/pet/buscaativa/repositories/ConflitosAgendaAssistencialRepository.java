@@ -2,6 +2,7 @@ package com.pet.buscaativa.repositories;
 
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.util.List;
 import org.springframework.data.repository.Repository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -39,4 +40,20 @@ public interface ConflitosAgendaAssistencialRepository extends Repository<Agenda
 
     @Query("select count(s)>0 from SessaoGrupo s where s.responsavelAtendimento=:usuario and s.dataSessao=:data and s.horario=:hora and s.status=com.pet.buscaativa.entities.enums.StatusSessaoGrupo.REALIZADA and s.responsabilidadePendente=false and (:excluir is null or s.id<>:excluir)")
     boolean sessaoRealizada(@Param("usuario") Usuario usuario, @Param("data") LocalDate data, @Param("hora") LocalTime hora, @Param("excluir") Long excluir);
+
+    interface HorarioSessao {
+        LocalDate getData();
+        LocalTime getHora();
+    }
+
+    @Query("""
+            select s.dataSessao as data,s.horario as hora from SessaoGrupo s
+            where s.dataSessao between :inicio and :fim and (
+              (s.status=com.pet.buscaativa.entities.enums.StatusSessaoGrupo.AGENDADA and
+                (s.profissionalDesignado=:usuario or (s.profissionalDesignado is null
+                 and s.responsabilidadePendente=false and s.grupo.coordenador=:usuario)))
+              or (s.status=com.pet.buscaativa.entities.enums.StatusSessaoGrupo.REALIZADA
+                 and s.responsavelAtendimento=:usuario and s.responsabilidadePendente=false))
+            """)
+    List<HorarioSessao> horariosSessoes(Usuario usuario, LocalDate inicio, LocalDate fim);
 }
