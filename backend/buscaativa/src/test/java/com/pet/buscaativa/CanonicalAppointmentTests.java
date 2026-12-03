@@ -44,9 +44,7 @@ class CanonicalAppointmentTests extends AgendaIntegritySupport {
     }
 
     @Test void rescheduleRetainsMissedOriginalAndCorrectionDoesNotReopenReservation() throws Exception {
-        date = LocalDate.now();
-        tx(() -> { capacity(colleague, date, TurnoEnum.MANHA, 10); return null; });
-        var original = absence(date.minusDays(2), "08:00");
+        var original = absence(LocalDate.now(agendaClock).minusDays(2), "08:00");
         Long eventId = history.findByAgendamento(original).getFirst().getId();
         assertEquals(201, post(dto(patient, colleague, "08:30", TurnoEnum.MANHA, original.getId())));
         var source = appointment(original.getId());

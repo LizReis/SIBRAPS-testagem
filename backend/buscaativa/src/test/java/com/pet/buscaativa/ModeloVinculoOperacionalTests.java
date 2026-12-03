@@ -128,7 +128,7 @@ class ModeloVinculoOperacionalTests {
             assertThat(json(anterior, marcoSemV18).path("message").asString()).contains("V18");
         }
         LegacyMigrationFixture.migrarDaV17AteV33(banco);
-        try (var primeira = iniciar(banco); var segunda = iniciar(banco)) {
+        try (var primeira = iniciar(banco, "2026-11-24T11:00:00Z"); var segunda = iniciar(banco)) {
             for (String bean : List.of("pacienteController", "agendamentoController", "grupoTerapeuticoController",
                     "agendaMigratedIndicatorsInitializer", "monitoramentoBuscaAtiva", "alertaPacientesVermelhosScheduler",
                     "alertaPacientesVermelhosService", "emailService"))
@@ -262,7 +262,8 @@ class ModeloVinculoOperacionalTests {
                 """, HOJE, email);
         var agenda = http(app, "POST", "/api/agendamentos", recepcao, Map.of("pacienteId", pessoa,
                 "usuarioId", responsavel, "dataAgendamento", HOJE, "turnoAgendamento", "MANHA", "horaAtendimento", "09:00"));
-        assertThat(agenda.statusCode()).isEqualTo(201);
+        assertThat(agenda.statusCode()).as(agenda.body()).isEqualTo(201);
+        ((RelogioMutavel) app.getBean(Clock.class)).avancar(Instant.parse("2026-11-24T22:00:00Z"));
         var registro = json(app, agenda);
         String atendimento = "/api/agendamentos/" + registro.path("id").asLong();
         var falta = http(app, "PATCH", atendimento + "/status?novoStatus=FALTOU&version="
@@ -453,7 +454,7 @@ class ModeloVinculoOperacionalTests {
         String unidadeA = "USF:"+usfA;
         String unidadeB = "USF:"+usfB;
         String indicadores;
-        try (var app = iniciar(banco,primeiroDia.atTime(12,0).atZone(zona).toInstant().toString())) {
+        try (var app = iniciar(banco,primeiroDia.atTime(8,0).atZone(zona).toInstant().toString())) {
             var clock = (RelogioMutavel) app.getBean(Clock.class);
             var tecnico = app.getBean(com.pet.buscaativa.services.impl.FechamentoHistoricoAutomaticoService.class);
             String a = login(app,adminA), p = login(app,profA), r = login(app,recepA), b = login(app,adminB);
@@ -489,7 +490,7 @@ class ModeloVinculoOperacionalTests {
             com.pet.buscaativa.services.impl.OperacoesResolucaoFrequenciaTeste.Reserva primeiraFalta=null;
             for (int dia=0; dia<2; dia++) {
                 var data = primeiroDia.plusDays(dia);
-                clock.avancar(data.atTime(12,0).atZone(zona).toInstant());
+                clock.avancar(data.atTime(8,0).atZone(zona).toInstant());
                 sql.update("""
                         insert into tb_disponibilidade_excecao(usuario_id,data,turno,capacidade)
                         select id,?,1,10 from tb_usuario where email=?
@@ -499,6 +500,7 @@ class ModeloVinculoOperacionalTests {
                 assertThat(agenda.statusCode()).as(agenda.body()).isEqualTo(201);
                 var registro = json(app,agenda);
                 atendimento = "/api/agendamentos/"+registro.path("id").asLong();
+                clock.avancar(data.atTime(12,0).atZone(zona).toInstant());
                 var falta = http(app,"PATCH",atendimento+"/status?novoStatus=FALTOU&version="+registro.path("version").asInt(),p,null);
                 assertThat(falta.statusCode()).as(falta.body()).isEqualTo(200);
                 versao = json(app,falta).path("version").asInt();

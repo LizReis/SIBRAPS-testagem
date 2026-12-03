@@ -20,7 +20,15 @@ class SpecificCorrectionIndicatorTests extends FrequencyCorrectionTestSupport {
     @BeforeEach void offerToday(){date=LocalDate.now(agendaClock);tx(()->{capacity(professional,date,TurnoEnum.MANHA,10);return null;});}
     private Agendamento reservation(LocalDate day,String time){return tx(()->seed(patient,professional,SituacaoAtendimento.AGENDADO,day,time));}
     private void initial(Agendamento a,String state) throws Exception {var r=mvc.perform(patch("/api/agendamentos/"+a.getId()+"/status").param("novoStatus",state).header("Authorization","Bearer "+tokens.gerarToken(professional))).andReturn().getResponse();assertEquals(200,businessStatus(r),r.getContentAsString());}
-    private Agendamento reschedule(Agendamento source,String time) throws Exception {var request=new AgendamentoDTO(null,professional.getIdPublico(),null,patient.getIdPublico(),null,null,date,TurnoEnum.MANHA,LocalTime.parse(time),SituacaoAtendimento.REMARCADO,source.getId(),null);var r=mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/api/agendamentos").header("Authorization","Bearer "+tokens.gerarToken(admin)).contentType("application/json").content(json.writeValueAsString(request))).andReturn().getResponse();assertEquals(201,r.getStatus(),r.getContentAsString());return appointment(json.readTree(r.getContentAsString()).get("id").asLong());}
+    private Agendamento reschedule(Agendamento source, String time) throws Exception {
+        var request = new AgendamentoDTO(null, professional.getIdPublico(), null, patient.getIdPublico(), null,
+                null, date, TurnoEnum.MANHA, LocalTime.parse(time), SituacaoAtendimento.REMARCADO, source.getId(), null);
+        var r = ClosedDayAgendaClock.antesDaReserva(agendaClock, date, LocalTime.parse(time), () -> mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/api/agendamentos")
+                .header("Authorization", "Bearer " + tokens.gerarToken(admin))
+                .contentType("application/json").content(json.writeValueAsString(request))).andReturn().getResponse());
+        assertEquals(201, r.getStatus(), r.getContentAsString());
+        return appointment(json.readTree(r.getContentAsString()).get("id").asLong());
+    }
     private Agendamento[] pair() throws Exception {var original=reservation(date.minusDays(5),"07:00");initial(original,"FALTOU");var second=reschedule(original,"08:00");initial(second,"FALTOU");return new Agendamento[]{appointment(original.getId()),appointment(second.getId())};}
     private void indicators(int n,ClassificacaoRisco risk,boolean visit){var p=patients.findById(patient.getId()).orElseThrow();assertEquals(n,p.getCountFaltas());assertEquals(risk,p.getClassificacaoRisco());assertEquals(visit,p.getGatilhoVisitaAcionado());assertFalse(p.getIndicadoresPendentes());}
     private boolean selected() throws Exception {var r=mvc.perform(get("/api/pacientes/busca-ativa").header("Authorization","Bearer "+tokens.gerarToken(admin))).andReturn().getResponse();assertEquals(200,r.getStatus());return java.util.stream.StreamSupport.stream(json.readTree(r.getContentAsString()).spliterator(),false).anyMatch(n->patient.getIdPublico().toString().equals(n.get("idPublico").asText()));}

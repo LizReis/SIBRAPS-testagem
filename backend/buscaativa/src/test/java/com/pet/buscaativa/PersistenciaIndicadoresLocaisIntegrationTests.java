@@ -104,7 +104,7 @@ class PersistenciaIndicadoresLocaisIntegrationTests extends SecurityTestSupport 
         @Override public Clock withZone(ZoneId zone) { return Clock.fixed(instant(), zone); }
         @Override public Instant instant() {
             var historico = HISTORICO.get();
-            return historico == null ? Instant.parse("2026-11-24T22:00:00Z") : historico;
+            return ClosedDayAgendaClock.duranteReservaOu(historico == null ? Instant.parse("2026-11-24T22:00:00Z") : historico);
         }
     }
 
@@ -187,7 +187,7 @@ class PersistenciaIndicadoresLocaisIntegrationTests extends SecurityTestSupport 
     }
 
     @Test
-    void remarcacaoPreservaFaltaOriginalERf22ConsideraAFaltaDoSucessor() {
+    void remarcacaoPreservaFaltaOriginalERf22ConsideraAFaltaDoSucessor() throws Exception {
         var local = novoLocal(UnidadeAtuacao.CAPS_I);
         var data = diasAtras(0);
         tx.executeWithoutResult(t -> {
@@ -200,8 +200,9 @@ class PersistenciaIndicadoresLocaisIntegrationTests extends SecurityTestSupport 
         });
         var original = reserva(local, diasAtras(5), 9, SituacaoAtendimento.AGENDADO, true);
         var falta = como(local.ator(), () -> individual.registrar(original.id(), original.versao(), FrequenciaAssistencial.FALTOU));
-        var remarcado = como(local.ator(), () -> individual.remarcar(original.id(), falta.versaoFato(),
-                data, LocalTime.of(9, 0), TurnoEnum.MANHA));
+        var remarcado = ClosedDayAgendaClock.antesDaReserva(clock, data, LocalTime.of(9, 0),
+                () -> como(local.ator(), () -> individual.remarcar(original.id(), falta.versaoFato(),
+                        data, LocalTime.of(9, 0), TurnoEnum.MANHA)));
         assertEquals(1, carregar(local).getCountFaltas());
         assertFalse(carregar(local).getGatilhoVisitaAcionado());
         como(local.ator(), () -> individual.registrar(remarcado.atendimento(), remarcado.versaoFato(),
@@ -1317,7 +1318,7 @@ class PersistenciaIndicadoresLocaisIntegrationTests extends SecurityTestSupport 
     }
 
     @Test
-    void buscaLocalIncluiAmareloComRf22EExcluiAcompanhamentoEncerrado() {
+    void buscaLocalIncluiAmareloComRf22EExcluiAcompanhamentoEncerrado() throws Exception {
         var a=novoLocal(UnidadeAtuacao.USF);
         var b=iniciar(novoPaciente(),a.ator());
         var data=diasAtras(0);
@@ -1329,7 +1330,9 @@ class PersistenciaIndicadoresLocaisIntegrationTests extends SecurityTestSupport 
         });
         var original=reserva(a,diasAtras(5),9,SituacaoAtendimento.AGENDADO,true);
         var falta=como(a.ator(),()->individual.registrar(original.id(),original.versao(),FrequenciaAssistencial.FALTOU));
-        var nova=como(a.ator(),()->individual.remarcar(original.id(),falta.versaoFato(),data,LocalTime.of(9,0),TurnoEnum.MANHA));
+        var nova = ClosedDayAgendaClock.antesDaReserva(clock, data, LocalTime.of(9, 0),
+                () -> como(a.ator(), () -> individual.remarcar(original.id(), falta.versaoFato(),
+                        data, LocalTime.of(9, 0), TurnoEnum.MANHA)));
         como(a.ator(),()->individual.registrar(nova.atendimento(),nova.versaoFato(),FrequenciaAssistencial.FALTOU));
         for(int d:List.of(4,3)) {
             var ag=reserva(b,diasAtras(d),10,SituacaoAtendimento.AGENDADO,true);

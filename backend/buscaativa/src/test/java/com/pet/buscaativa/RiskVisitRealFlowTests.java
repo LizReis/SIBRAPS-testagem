@@ -17,19 +17,22 @@ import tools.jackson.databind.JsonNode;
 class RiskVisitRealFlowTests extends AgendaIntegritySupport {
     static final String REASON="Retificação após conferência do prontuário sintético original.";
     @Autowired PacienteService clinical;
-    @org.springframework.test.context.bean.override.mockito.MockitoSpyBean Clock clock;
     @Autowired AuditoriaCorrecaoRepository audits;
     @Autowired GrupoTerapeuticoService groupService;
     @Autowired SessaoGrupoRepository sessions;
-    @BeforeEach void offerToday(){date=LocalDate.now();org.mockito.Mockito.doReturn(date.atTime(20,0).toInstant(ZoneOffset.UTC)).when(clock).instant();tx(()->{capacity(professional,date,TurnoEnum.MANHA,10);return null;});}
-    private Agendamento reservation(int days,String time){return tx(()->seed(patient,professional,SituacaoAtendimento.AGENDADO,LocalDate.now().minusDays(days),time));}
+    @BeforeEach void offerToday(){date=LocalDate.now(agendaClock);tx(()->{capacity(professional,date,TurnoEnum.MANHA,10);return null;});}
+    private Agendamento reservation(int days,String time){return tx(()->seed(patient,professional,SituacaoAtendimento.AGENDADO,date.minusDays(days),time));}
     private void frequency(Agendamento a,SituacaoAtendimento f) throws Exception {
         var r=mvc.perform(patch("/api/agendamentos/"+a.getId()+"/status").param("novoStatus",f.name()).param("justificativa",REASON)
             .header("Authorization","Bearer "+tokens.gerarToken(professional))).andReturn().getResponse();assertEquals(200,businessStatus(r),r.getContentAsString());
     }
     private Agendamento reschedule(Agendamento a,String time) throws Exception {
-        var dto=new AgendamentoDTO(null,professional.getIdPublico(),null,patient.getIdPublico(),null,null,date,TurnoEnum.MANHA,LocalTime.parse(time),SituacaoAtendimento.REMARCADO,a.getId(),null);
-        var r=mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/api/agendamentos").header("Authorization","Bearer "+tokens.gerarToken(admin)).contentType("application/json").content(json.writeValueAsString(dto))).andReturn().getResponse();
+        var horario=LocalTime.parse(time);
+        var dto=new AgendamentoDTO(null,professional.getIdPublico(),null,patient.getIdPublico(),null,null,date,TurnoEnum.MANHA,horario,SituacaoAtendimento.REMARCADO,a.getId(),null);
+        var r=ClosedDayAgendaClock.antesDaReserva(agendaClock,date,horario,()->mvc.perform(
+                org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/api/agendamentos")
+                        .header("Authorization","Bearer "+tokens.gerarToken(admin))
+                        .contentType("application/json").content(json.writeValueAsString(dto))).andReturn().getResponse());
         assertEquals(201,businessStatus(r),r.getContentAsString());return appointment(json.readTree(r.getContentAsString()).get("id").asLong());
     }
     private Agendamento[] pair() throws Exception {var a=reservation(5,"07:00");frequency(a,SituacaoAtendimento.FALTOU);var b=reschedule(a,"08:00");frequency(b,SituacaoAtendimento.FALTOU);return new Agendamento[]{a,b};}
@@ -46,7 +49,7 @@ class RiskVisitRealFlowTests extends AgendaIntegritySupport {
         var chain=pair();long rows=appointments.count(),events=history.count(),before=audits.count();frequency(chain[0],SituacaoAtendimento.PRESENTE);
         indicators(1,ClassificacaoRisco.VERDE,false);assertNull(selected());assertEquals(rows,appointments.count());assertEquals(events,history.count());assertEquals(before+1,audits.count());
         assertEquals(SituacaoReserva.SUBSTITUIDA,appointment(chain[0].getId()).getSituacaoReserva());assertEquals(chain[0].getId(),tx(()->appointment(chain[1].getId()).getAgendamentoOriginal().getId()));
-        assertEquals(LocalDate.now().minusDays(5),current().getDataUltimaPresenca());assertAudit(chain[0]);
+        assertEquals(date.minusDays(5),current().getDataUltimaPresenca());assertAudit(chain[0]);
     }
     private void assertAudit(Agendamento a) throws Exception {
         var r=mvc.perform(get("/api/agendamentos/"+a.getId()+"/correcoes").header("Authorization","Bearer "+tokens.gerarToken(professional))).andReturn().getResponse();assertEquals(200,r.getStatus());

@@ -83,7 +83,7 @@ async function openForm(page){
   await page.locator('#usfReferencia option').filter({hasText:'USF sintética A'}).waitFor({state:'attached'});
 }
 try {
-  browser=await chromium.launch({headless:true});
+  browser=await chromium.launch({ headless: true, executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE });
   let a,b,admin,pessoa,localA,localB;
   await step('login real dos três perfis em contextos independentes',async()=>{
     a=await login('PROFISSIONAL','a');b=await login('RECEPCAO','b');admin=await login('ADMINISTRADOR','a');
@@ -673,10 +673,15 @@ try {
     await p.getByRole('heading',{name:'Revisões clínicas',exact:true}).waitFor();
     return p;
   }
+  function linhaRevisao(p, tipo, id) {
+    const rotulo = { AGENDAMENTO: 'Atendimento individual', SESSAO_GRUPO: 'Sessão de grupo' }[tipo];
+    return p.getByRole('row')
+      .filter({ has: p.getByRole('cell', { name: rotulo, exact: true }) })
+      .filter({ has: p.getByText('Referência ' + id, { exact: true }) });
+  }
   async function solicitarRevisao(tipo,id,motivo){
     const p=await abrirRevisoes();
-    const row=p.getByRole('row').filter({has:p.getByRole('cell',{name:tipo.replaceAll('_',' '),exact:true})}).filter({has:p.getByRole('cell',{name:new RegExp('· '+id+'$')})});
-    await row.getByRole('button',{name:'Selecionar',exact:true}).click();
+    await linhaRevisao(p, tipo, id).getByRole('button',{name:'Selecionar',exact:true}).click();
     const registrar=p.getByRole('button',{name:'Registrar solicitação',exact:true});
     assert(await registrar.isDisabled(),'Justificativa obrigatória na solicitação');
     await p.getByLabel('Justificativa (10 a 2.000 caracteres)').fill('curta');
@@ -816,7 +821,7 @@ try {
     await get(a,rotaDup+'/candidatos',404);await get(b,rotaDup+'/candidatos',403);
     const p=profB.page;await p.goto(base+'/pacientes/detalhes/'+dup+'?vinculo='+vd);
     await p.getByRole('link',{name:'Revisões clínicas',exact:true}).click();
-    await p.getByRole('row').filter({has:p.getByRole('cell',{name:'AGENDAMENTO',exact:true})}).filter({has:p.getByRole('cell',{name:new RegExp('· '+refsDup[1].id+'$')})}).getByRole('button',{name:'Selecionar',exact:true}).click();
+    await linhaRevisao(p, 'AGENDAMENTO', refsDup[1].id).getByRole('button',{name:'Selecionar',exact:true}).click();
     await p.getByLabel('Justificativa (10 a 2.000 caracteres)').fill(justificativaDup);
     const resp=expectResponse(p,'POST',rotaRev,200);
     await p.getByRole('button',{name:'Registrar solicitação',exact:true}).click();
@@ -843,7 +848,7 @@ try {
     await p.getByRole('heading',{name:'Resoluções de frequência',exact:true}).waitFor();
     await p.getByRole('button',{name:'Conferir fatos',exact:true}).click();
     await p.getByRole('heading',{name:'Selecionar registros distintos',exact:true}).waitFor();
-    const label=r=>r.fonte+' · '+r.id+' — Faltou';
+    const label=r=>'Atendimento individual · '+r.id+' — Faltou';
     const valido=p.getByRole('combobox',{name:'Fato válido',exact:true});
     const desconsiderado=p.getByRole('combobox',{name:'Fato a desconsiderar',exact:true});
     for(const campo of [valido,desconsiderado]){
@@ -955,8 +960,12 @@ try {
   async function abrirFilaOrigem(estado){
     const p=adminB.page;await p.goto(base+'/pendencias-clinicas');
     await p.getByRole('heading',{name:'Pendências clínicas',exact:true}).waitFor();
+    const rotulo=estado==='PENDENTE'?'Pendente de revisão':'Decisão aprovada — sem aplicação automática';
     await p.getByLabel('Situação da decisão').selectOption(estado);
-    const row=p.getByRole('row').filter({has:p.getByRole('cell',{name:nomeOrigem,exact:true})});
+    const row=p.getByRole('row')
+      .filter({has:p.getByRole('cell',{name:nomeOrigem,exact:true})})
+      .filter({has:p.getByRole('cell',{name:'HISTORICO · '+histOrigem,exact:true})})
+      .filter({has:p.getByRole('cell',{name:rotulo,exact:true})});
     await row.getByRole('button',{name:'Detalhes',exact:true}).click();
     return p;
   }
@@ -1007,7 +1016,10 @@ try {
     const p=adminB.page;await p.goto(base+'/pacientes/detalhes/'+po+'?vinculo='+vo);
     await p.getByRole('link',{name:'Revisões clínicas',exact:true}).click();
     await p.getByRole('button',{name:'Consultar evidências',exact:true}).click();
-    await p.getByText('Histórico '+histOrigem+' · '+candidato.ocorridoEm,{exact:false}).waitFor();
+    const dataOrigem = candidato.ocorridoEm.slice(0, 10).split('-').reverse().join('/');
+    const horarioOrigem = candidato.ocorridoEm.slice(11, 16);
+    await p.getByRole('heading', {name:'Atendimento individual · '+dataOrigem+' '+horarioOrigem,exact:true}).waitFor();
+    await p.getByText('Histórico '+histOrigem+' · fonte '+candidato.registroFonte,{exact:true}).waitFor();
     await p.getByRole('button',{name:'Selecionar histórico',exact:true}).click();
     const registrar=p.getByRole('button',{name:'Registrar solicitação',exact:true});
     assert(await registrar.isDisabled());
@@ -1042,7 +1054,7 @@ try {
       assert.equal(r.status(),actor===admin?404:403);
     }
     apOrigem=await comandoO(p,caminho,'Aplicar reconhecimento de origem',motivosOrigem.aplicar);
-    await p.getByText('Aplicação: ORIGEM RECONHECIDA',{exact:true}).waitFor();
+    await p.getByText('Aplicação: Origem reconhecida',{exact:true}).waitFor();
     const depois=await auditoriaO(ticketOrigem);
     assert.equal(depois.aplicacao.id,apOrigem);assert.equal(depois.aplicacao.justificativa,motivosOrigem.aplicar);
     assert.deepEqual(depois.prova,audit.prova);assert.deepEqual(depois.decisao,audit.decisao);
@@ -1060,7 +1072,7 @@ try {
     const p=adminB.page;
     const original=await auditoriaO(ticketOrigem);
     revEvento=await comandoO(p,revOrigem+'/origem/aplicacoes/'+apOrigem+'/desfazer','Desfazer aplicação',motivosOrigem.desfazer);
-    await p.getByText('Aplicação: REVERTIDA',{exact:true}).waitFor();
+    await p.getByText('Aplicação: Revertida',{exact:true}).waitFor();
     const revertida=await auditoriaO(ticketOrigem);
     assert.equal(revertida.reversao.id,revEvento);assert.equal(revertida.reversao.justificativa,motivosOrigem.desfazer);
     assert.deepEqual(revertida.aplicacao,original.aplicacao);assert.deepEqual(revertida.decisao,original.decisao);
@@ -1081,7 +1093,7 @@ try {
     assert.equal(anteriorFila.novaSolicitacao,novoTicket);assert.equal(novaFila.solicitacaoAnterior,ticketOrigem);
     assert.equal(novaFila.decisao,null);
     await p.getByRole('link',{name:novoTicket,exact:true}).click();
-    await p.getByText('Aplicação: SEM APLICACAO',{exact:true}).waitFor();
+    await p.getByText('Aplicação: Sem aplicacao',{exact:true}).waitFor();
     assert(await p.getByRole('button',{name:'Aplicar reconhecimento de origem',exact:true}).isDisabled());
     const negada=await adminB.page.request.post(base+revOrigem+'/'+novoTicket+'/origem/aplicar?version='+nova.versaoVinculo,{headers:{Authorization:'Bearer '+adminB.token},data:{justificativa:motivosOrigem.novaAplicacao}});
     assert.equal(negada.status(),409);
@@ -1090,7 +1102,7 @@ try {
     const q=await abrirTrilhaOrigem(novoTicket);
     const novoReconhecimento=await comandoO(q,revOrigem+'/'+novoTicket+'/origem/aplicar','Aplicar reconhecimento de origem',motivosOrigem.novaAplicacao);
     assert.notEqual(novoReconhecimento,apOrigem);
-    await q.getByText('Aplicação: ORIGEM RECONHECIDA',{exact:true}).waitFor();
+    await q.getByText('Aplicação: Origem reconhecida',{exact:true}).waitFor();
     const final=await auditoriaO(novoTicket);
     assert.equal(final.decisao.evento.id,novaDec);assert.equal(final.aplicacao.id,novoReconhecimento);
     assert.equal(final.integridadeEventos,true);
@@ -1250,8 +1262,10 @@ try {
     const semAlerta=await postEnc(profB,{...payload,version:apos.paciente.versao,requisicao:crypto.randomUUID()});
     assert.equal(semAlerta.status(),409,'Não registrar novo encaminhamento quando alerta não existe');
     const depois=await auditoriaBusca(adminB);
-    for(const {e} of encaminhamentos){
-      assert.deepEqual(depois.content.filter(x=>x.tipoEvento==='ENCAMINHAMENTO_ALERTA'&&x.pacienteId===e.pacienteId),[e]);
+    const autor=await get(profB,'/api/usuarios/me');
+    for(const {c,e} of encaminhamentos){
+      const esperado={...e,nomeAutor:autor.nome,nomePaciente:c.nome,nomeUnidade:'USF sintética B'};
+      assert.deepEqual(depois.content.filter(x=>x.tipoEvento==='ENCAMINHAMENTO_ALERTA'&&x.pacienteId===e.pacienteId),[esperado]);
     }
     assert.deepEqual(await get(profB,api+'/pacientes/'+outro.id+'/prontuario'),estadoCasosAntes[1]);
     assert.deepEqual(await estadoClinico(),estadoAantes);
@@ -1329,6 +1343,7 @@ try {
     await shot(p,'caps-cadastro-compartilhado');
   });
   await step('CAPS registra e corrige atendimento local sem modificar falta da USF',async()=>{
+    await ajustarRelogio('2026-11-25T11:00:00Z');
     const p=capsRecep.page;
     await p.goto(base+'/agenda/novo');
     await p.getByRole('heading',{name:'Novo Agendamento',exact:true}).waitFor();
@@ -1339,7 +1354,6 @@ try {
     await p.locator('#prof').selectOption(profCapsId);
     const opcoes=await p.locator('#prof option').evaluateAll(els=>els.map(x=>x.value));
     assert(!opcoes.includes(coordenador),'Profissional USF não deve ser selecionável no CAPS');
-    await ajustarRelogio('2026-11-25T11:00:00Z');
     await escolherHorario(p,amanha,horaCaps);
     const criar=expectResponse(p,'POST',agendaPath,201);
     await p.getByRole('button',{name:'Confirmar agendamento',exact:true}).click();
@@ -1389,6 +1403,7 @@ try {
     await shot(q,'caps-correcao-individual');
   });
   await step('CAPS mantém grupo, auditoria, prontuário e painel separados das USFs',async()=>{
+    await ajustarRelogio('2026-11-25T22:00:00Z');
     const p=capsRecep.page;await p.goto(base+'/grupos-terapeuticos/novo');
     await p.getByRole('heading',{name:'Agendar grupo terapêutico',exact:true}).waitFor();
     await p.locator('#tema').fill(temaCaps);await p.locator('#data').fill(amanha);
@@ -1405,6 +1420,7 @@ try {
     await p.getByRole('button',{name:'Agendar grupo',exact:true}).click();
     const criado=await (await resp).json();grupoCaps=criado.grupo;assert.equal(criado.sessoes.length,1);sessaoCaps=criado.sessoes[0];
     await p.waitForURL('**/grupos-terapeuticos?*');
+    await ajustarRelogio('2026-11-26T00:30:00Z');
     const q=capsProf.page;await q.goto(base+'/grupos-terapeuticos?data='+amanha);
     await q.getByRole('row').filter({hasText:temaCaps}).getByRole('button',{name:/^(Gerenciar|Ver detalhes)$/}).click();
     await q.waitForURL(u=>u.pathname==='/grupos-terapeuticos/detalhes/'+grupoCaps+'/sessao/'+sessaoCaps);

@@ -95,6 +95,8 @@ async function scenario(name, viewport, perfil, run) {
     if (method==='POST' && url.pathname==='/api/auth/login') return send({token:'token-exclusivamente-sintetico'});
     if (method==='GET' && url.pathname==='/api/usuarios/me') return send({idPublico:'usuario-sintetico',nome:'Usuário sintético',email:'teste@example.invalid',tipoUsuario:perfil,unidadeAtuacao:'CAPS_I'});
     if (method==='GET' && url.pathname==='/api/inicio/resumo') return send(resumo);
+    if (method==='GET' && url.pathname==='/api/notificacoes') return send({naoLidas:0,itens:[]});
+    if (method==='GET' && url.pathname==='/api/pendencias/obito/solicitacoes' && perfil==='ADMINISTRADOR') return send([]);
     if (method==='GET' && url.pathname==='/api/relatorios/pendencias' && perfil==='ADMINISTRADOR') {
       return filaFalha ? send({code:'SERVICE_UNAVAILABLE'},503) : send({pendentes:1,aprovadas:0,rejeitadas:0,itens:[item],total:1,pagina:0,tamanho:10});
     }
@@ -123,7 +125,7 @@ async function login(page) {
   await fit(page,page.locator('button[type=submit]'));
 }
 try {
-  browser = await chromium.launch({headless:true});
+  browser = await chromium.launch({ headless: true, executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE });
   for (const vp of viewportCases) {
     const n = 'admin-'+vp.width;
     await scenario(n,vp,'ADMINISTRADOR',async (page, state)=>{
