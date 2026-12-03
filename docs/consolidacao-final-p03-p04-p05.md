@@ -81,3 +81,22 @@ gh run list --workflow ci.yml --commit "$sha" --json databaseId,url,status,concl
 ## Parecer
 
 **APROVADA COM RESSALVAS.** A regressão local, os builds e as três jornadas Chromium passaram. As verificações de proxy, autenticação e isolamento foram feitas com dados sintéticos. A revisão pode prosseguir com a execução da CI remota, a conferência no Codespaces real e a avaliação da consulta pública do SUS em uma rede com acesso à API. A homologação institucional e de infraestrutura permanece pendente.
+
+## Correção pontual após a CI inicial
+
+Na execução `47014380922`, o backend Java 21, a suíte Angular completa e o contrato experimental passaram. O job Build Angular falhou na fase “sininho fecha por ação externa e navegação sem alterar o contador”, quando o teste leu `null` em vez de `"false"` no `aria-expanded`. [Execução e jobs](https://github.com/LizReis/SIBRAPS-testagem/actions/runs/47014380922)
+
+Com o build padrão e dados sintéticos, a inspeção imediatamente anterior à primeira escrita do atributo mostrou um único botão “Notificações”, já visível, ainda sem `aria-expanded`. O Angular aplicou `"false"` na sequência. Na reprodução local, a leitura pontual do Playwright já encontrou `"false"`, mas a inspeção demonstrou o intervalo em que o botão satisfazia a espera por visibilidade e o atributo ainda estava ausente.
+
+O roteiro `frontend/sentinela-pet/scripts/validacao-manual-operacional.mjs` passou a esperar o mesmo botão visível com a correspondência exata de `aria-expanded`, dentro do limite já definido na página. A mesma checagem protege a outra leitura imediata do sininho. A validação final do menu lateral exige o valor inicial esperado para cada largura e os valores exatos após abrir e fechar. O componente Header e o backend ficaram fora do diff.
+
+`node --check scripts/validacao-manual-operacional.mjs` e `git diff --check` passaram. `npm test -- --watch=false --include=src/app/shared/header/header.spec.ts` aprovou o teste direcionado do Header. A jornada operacional do build padrão passou nas 19 fases habilitadas pela configuração da CI e, com o relógio sintético configurado, nas 20 fases declaradas. Ambas passaram pelo sininho, pela solicitação, notificação e correção de óbito, e pela última verificação de layout. A validação local reutilizou o build padrão porque a alteração afeta somente o roteiro. A suíte local de backend desta consolidação foi preservada como evidência.
+
+**Parecer atualizado:** o impedimento de sincronização foi resolvido na validação local. A recomendação permanece **APROVADA COM RESSALVAS**, condicionada aos checks da CI do commit corrigido. As ressalvas de homologação registradas anteriormente continuam aplicáveis.
+
+O comando abaixo identifica o commit que introduziu esta correção e consulta o identificador, o link e a conclusão da CI desse SHA. [Histórico da CI na branch](https://github.com/LizReis/SIBRAPS-testagem/actions/workflows/ci.yml?query=branch%3Arefino-ui-validacao-manual-2)
+
+```bash
+sha=$(git log --format=%H -1 -S '## Correção pontual após a CI inicial' -- docs/consolidacao-final-p03-p04-p05.md)
+gh run list --workflow ci.yml --commit "$sha" --json databaseId,url,status,conclusion
+```

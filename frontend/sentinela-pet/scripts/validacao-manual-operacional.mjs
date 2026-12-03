@@ -47,6 +47,10 @@ async function fase(nomeFase, fn) {
   console.log('PASS ' + nomeFase);
 }
 
+async function aguardarExpansao(page, botao, aberto) {
+  await botao.and(page.locator(`[aria-expanded="${aberto}"]`)).waitFor();
+}
+
 async function resposta(page, metodo, rota, status, filtro = () => true) {
   const r = await page.waitForResponse(response => {
     const url = new URL(response.url());
@@ -553,8 +557,7 @@ try {
     await p.goto(base + '/relatorios');
     const sino = p.getByRole('button', { name: 'Notificações', exact: true });
     const painel = p.getByRole('region', { name: 'Notificações' });
-    await sino.waitFor();
-    assert.equal(await sino.getAttribute('aria-expanded'), 'false');
+    await aguardarExpansao(p, sino, false);
     await sino.click();
     await painel.waitFor();
     await p.locator('.profile-avatar').click();
@@ -614,8 +617,9 @@ try {
     await a.setViewportSize({ width: 1280, height: 800 });
     await a.clock.runFor(45001);
     await a.locator('.notification-badge').waitFor();
-    assert.equal(await a.locator('.notification-button').getAttribute('aria-expanded'), 'false');
-    await a.locator('.notification-button').click();
+    const sinoAdmin = a.locator('.notification-button');
+    await aguardarExpansao(a, sinoAdmin, false);
+    await sinoAdmin.click();
     const caixa = a.getByRole('region', { name: 'Notificações' });
     await caixa.getByText('Solicitação de registro de óbito', { exact: true }).waitFor();
     await caixa.getByRole('link', { name: 'Ver solicitações' }).click();
@@ -694,13 +698,14 @@ try {
           await p.locator('td[data-label="Unidade"]').filter({ hasText: 'USF sintética A' }).first().waitFor();
       }
       const menu = p.locator('.menu-button');
-      const inicial = await menu.getAttribute('aria-expanded');
+      const inicial = largura > 768;
+      await aguardarExpansao(p, menu, inicial);
       await menu.click();
-      await p.waitForFunction(valor => document.querySelector('.menu-button')?.getAttribute('aria-expanded') !== valor, inicial);
+      await aguardarExpansao(p, menu, !inicial);
       assert(await checar());
       if (largura === 390) await p.keyboard.press('Escape');
       else await menu.click();
-      await p.waitForFunction(valor => document.querySelector('.menu-button')?.getAttribute('aria-expanded') === valor, inicial);
+      await aguardarExpansao(p, menu, inicial);
       assert(await checar());
     }
   });
