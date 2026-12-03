@@ -61,7 +61,8 @@ class CancellationMigrationPersistenceTests {
         var source=LegacyMigrationFixture.legacy(temp.resolve("real-cycle"));AgendaMigrationTool.migrar(source);LegacyMigrationFixture.prepararMapeamentoAtualDeSessao(source);var initialBackup=temp.resolve("before.sql");LegacyMigrationFixture.backup(source,initialBackup);var ids=new java.util.concurrent.atomic.AtomicReference<Long[]>();var ledgerIds=new java.util.concurrent.atomic.AtomicReference<List<UUID>>();
         // O relógio da fixture e o da política clínica devem representar o mesmo instante.
         var zona=ZoneId.of("America/Bahia");
-        var relogio=Clock.fixed(Instant.now(),zona);
+        // O cenário usa 07/12 e 11/12, fora das datas de agenda da fixture legada.
+        var relogio=Clock.fixed(Instant.parse("2026-12-09T15:00:00Z"),zona);
         CorrectiveMigrationApplication.application(source)
                 .withBean("relogioRegularizacaoPersistida",Clock.class,()->relogio,bd->bd.setPrimary(true))
                 .run(context->{assertThat(context).hasNotFailed();var mvc=MockMvcBuilders.webAppContextSetup((WebApplicationContext)context.getSourceApplicationContext()).addFilters(context.getBean("springSecurityFilterChain",jakarta.servlet.Filter.class)).build();var users=context.getBean(UsuarioRepository.class);var admin=users.findById(1L).orElseThrow();var owner=users.findById(2L).orElseThrow();var token=context.getBean(TokenService.class).gerarToken(admin);var json=context.getBean(ObjectMapper.class);var clock=context.getBean(Clock.class);assertFalse(context.containsBean("relogioDemonstracao"),"Relógio de demonstração não deve vazar para o ensaio de migração");assertSame(relogio,clock);var today=LocalDate.now(clock);

@@ -100,3 +100,13 @@ O comando abaixo identifica o commit que introduziu esta correção e consulta o
 sha=$(git log --format=%H -1 -S '## Correção pontual após a CI inicial' -- docs/consolidacao-final-p03-p04-p05.md)
 gh run list --workflow ci.yml --commit "$sha" --json databaseId,url,status,conclusion
 ```
+
+## Regressão pós-merge e estabilização da jornada operacional (PR #4)
+
+A execução [47023713439](https://github.com/LizReis/SIBRAPS-testagem/actions/runs/47023713439), no commit integrado `1e59e0b0b6e421eb3908bf485049026e40a39956`, registrou 1 erro em 1.460 testes Java: `CancellationMigrationPersistenceTests` calculou a data da exceção como 05/12/2026, que já existia para o mesmo profissional e turno na fixture legada. A restrição de unicidade funcionou. O commit `94885251aa351d5a104c54b127935d16c99028e7` fixou o relógio sintético em 09/12/2026 às 12h (Bahia), evitando a colisão sem modificar regras operacionais, migrations ou asserções. A CI [47025120854](https://github.com/LizReis/SIBRAPS-testagem/actions/runs/47025120854) passou integralmente.
+
+A execução do [PR #4, 47027696779](https://github.com/LizReis/SIBRAPS-testagem/actions/runs/47027696779), aprovou backend, concorrência, Angular e contrato experimental. Na jornada operacional com build padrão, a fase de texturas da agenda leu contador 0 em vez de 1. A inspeção do método `carregarAgenda` confirma que o vetor é limpo antes da consulta assíncrona; o resumo está presente inclusive durante o carregamento. O log é compatível com leitura prematura, mas a confirmação experimental da causa depende de nova execução.
+
+O roteiro agora aguarda a resposta HTTP 200 com período exato de 25/11/2026 e sem filtro profissional, verifica a reserva criada e o total de reservas agendadas, aguarda o cartão e o contador exato na interface e mantém a asserção original. A revisão preventiva também sincroniza o período dos relatórios com a resposta, verifica a existência do campo de referência antes de testar sua habilitação, aguarda a opção de horário livre antes da checagem negativa, aguarda o menu e os estados exatos do sininho antes das verificações de ausência e foco e verifica a presença prévia do contador de notificações antes de testar seu desaparecimento. Não há sleeps nem aumento de timeout. Somente o roteiro de testes e este relatório foram alterados.
+
+A alteração foi preparada por revisão estática dos fontes e logs do GitHub; a execução real do roteiro e a regressão integral dependem dos checks do PR. Não se declara aprovação antes dessa evidência.

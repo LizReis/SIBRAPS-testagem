@@ -222,6 +222,8 @@ try {
       menu.getByRole('link', { name: 'Pendências clínicas' }).click()]);
     await admin.page.getByRole('heading', { name: 'Pendências clínicas' }).waitFor();
     for (const pessoa of [profissional, recepcao]) {
+      await pessoa.page.getByRole('navigation', { name: 'Menu principal' })
+        .getByRole('link', { name: 'Usuários', exact: true }).waitFor({ state: 'attached' });
       assert.equal(await pessoa.page.getByRole('link', { name: 'Pendências clínicas' }).count(), 0);
       assert.equal(await pessoa.page.getByRole('link', { name: 'Auditoria', exact: true }).count(), 0);
       await pessoa.consulta('/api/relatorios/pendencias', 403);
@@ -231,7 +233,19 @@ try {
   await fase('agenda usa a mesma textura nos eventos, no resumo e na legenda', async () => {
     const p = admin.page;
     await p.goto(base + '/agenda');
-    await p.getByRole('button', { name: 'Selecionar 2026-11-25', exact: true }).click();
+    const data = '2026-11-25';
+    const [consultaAgenda] = await Promise.all([
+      resposta(p, 'GET', '/api/agendamentos/agenda', 200, url =>
+        url.searchParams.get('dataInicio') === data && url.searchParams.get('dataFim') === data &&
+        !url.searchParams.has('profissionalId')),
+      p.getByRole('button', { name: 'Selecionar ' + data, exact: true }).click(),
+    ]);
+    const registros = await consultaAgenda.json();
+    assert.equal(registros.filter(a => a.situacaoReserva === 'AGENDADA').length, 1);
+    assert(registros.some(a => a.id === reservaPropria.id && a.dataAgendamento === data &&
+      a.situacaoReserva === 'AGENDADA'), 'A agenda deve retornar a reserva criada neste cenário.');
+    await p.getByRole('button', { name: 'Data selecionada ' + data, exact: true }).waitFor();
+    await p.locator('.day-view .appointment-card').filter({ hasText: nome }).filter({ hasText: '09:00' }).waitFor();
     const marca = 'pattern-agendado';
     const textura = locator => locator.evaluate(elemento => getComputedStyle(elemento).backgroundImage);
     const lenda = p.locator('.legend-card .legend-item').filter({ hasText: 'Reserva: Agendada' });
@@ -240,6 +254,7 @@ try {
     assert.match(esperado, /gradient/);
     const resumo = p.locator('.summary-line').filter({ hasText: 'Reserva: Agendada' });
     assert.equal(await textura(resumo.locator('.' + marca)), esperado);
+    await resumo.locator('strong').filter({ hasText: /^1$/ }).waitFor();
     assert.equal(await resumo.locator('strong').textContent(), '1');
     for (const [modo, seletor] of [['Dia', '.day-view'], ['Semana', '.week-view'], ['Mês', '.month-view']]) {
       await p.getByRole('button', { name: modo, exact: true }).click();
@@ -310,7 +325,10 @@ try {
     await p.waitForFunction(() => document.activeElement?.textContent?.trim() === 'Configurar vínculo');
     await abrirAcompanhamento.click();
     const salvar = acompanhamento.getByRole('button', { name: 'Salvar acompanhamento' });
-    await p.waitForFunction(() => !document.querySelector('#referencia-acompanhamento')?.disabled);
+    await p.waitForFunction(() => {
+      const referencia = document.querySelector('#referencia-acompanhamento');
+      return !!referencia && !referencia.disabled;
+    });
     await p.screenshot({ path: resolve(output, 'acompanhamento-390px.png'), animations: 'disabled' });
     await Promise.all([resposta(p, 'PATCH', '/api/pacientes/' + cadastro.paciente + '/vinculos/' + cadastro.vinculo + '/acompanhamento', 200), salvar.click()]);
 
@@ -347,8 +365,11 @@ try {
     const [busca] = await Promise.all([resposta(p, 'GET', '/api/relatorios/busca-ativa', 200), p.goto(base + '/relatorios')]);
     const conferirPeriodo = async (r, largura) => {
       const periodo = p.locator('.periodo-consultado');
+      const esperado = 'Período consultado: ' + (await r.json()).periodo;
       await periodo.waitFor();
-      assert.equal((await periodo.textContent()).trim(), 'Período consultado: ' + (await r.json()).periodo);
+      await p.waitForFunction(texto =>
+        document.querySelector('.periodo-consultado')?.textContent?.trim() === texto, esperado);
+      assert.equal((await periodo.textContent()).trim(), esperado);
       assert(await periodo.evaluate(el => {
         const estilo = getComputedStyle(el);
         const pai = el.parentElement.getBoundingClientRect();
@@ -402,8 +423,10 @@ try {
       await p.locator('#prof').selectOption(profissional.me.idPublico);
       await p.locator('[data-dia="2026-11-24"]').click();
       await p.locator('.turns button').filter({ hasText: /Manhã|Manha/i }).click();
+      const horarioLivre = p.getByRole('button', { name: '08:30 disponível', exact: true });
+      await horarioLivre.waitFor();
       assert.equal(await p.getByRole('button', { name: '08:00 disponível', exact: true }).count(), 0);
-      await p.getByRole('button', { name: '08:30 disponível', exact: true }).click();
+      await horarioLivre.click();
       const [reserva] = await Promise.all([resposta(p, 'POST', '/api/agendamentos', 201),
         p.getByRole('button', { name: 'Confirmar agendamento', exact: true }).click()]);
       const id = (await reserva.json()).id;
@@ -562,17 +585,28 @@ try {
     await painel.waitFor();
     await p.locator('.profile-avatar').click();
     await painel.waitFor({ state: 'hidden' });
+    await aguardarExpansao(p, sino, false);
     await sino.click();
+    await aguardarExpansao(p, sino, true);
+    await painel.waitFor();
     await p.keyboard.press('Escape');
     await painel.waitFor({ state: 'hidden' });
+    await aguardarExpansao(p, sino, false);
+    await p.waitForFunction(() => document.activeElement === document.querySelector('.notification-button'));
     assert(await sino.evaluate(el => el === document.activeElement));
     await sino.click();
+    await aguardarExpansao(p, sino, true);
+    await painel.waitFor();
     await sino.click();
     await painel.waitFor({ state: 'hidden' });
+    await aguardarExpansao(p, sino, false);
     await sino.click();
+    await aguardarExpansao(p, sino, true);
+    await painel.waitFor();
     await p.getByRole('link', { name: 'Usuários', exact: true }).click();
     await p.waitForURL('**/pacientes');
     await painel.waitFor({ state: 'hidden' });
+    await aguardarExpansao(p, sino, false);
   });
   await fase('solicitação profissional, aprovação, sininho em outra unidade e correção de óbito', async () => {
     const a = admin.page;
@@ -645,6 +679,7 @@ try {
     await painel.getByText('Óbito confirmado no cadastro único', { exact: true }).waitFor();
     const notificada = (await recepcao.consulta('/api/notificacoes')).itens.find(n => n.tipo === 'CONFIRMADO');
     assert(notificada && !notificada.lida);
+    await r.locator('.notification-badge').waitFor();
     await Promise.all([resposta(r, 'PUT', '/api/notificacoes/' + notificada.id + '/leitura', 204),
       painel.getByRole('button', { name: 'Marcar como lida' }).click()]);
     await r.waitForFunction(() => !document.querySelector('.notification-badge'));
