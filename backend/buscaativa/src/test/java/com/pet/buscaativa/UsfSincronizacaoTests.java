@@ -18,6 +18,10 @@ import com.pet.buscaativa.entities.UsfReferencia;
 import com.pet.buscaativa.repositories.UsfReferenciaRepository;
 import com.pet.buscaativa.services.impl.SusApiAdapter;
 import com.pet.buscaativa.services.impl.UsfSyncService;
+import com.pet.buscaativa.services.impl.UsfBaseLocal;
+import org.springframework.core.io.ByteArrayResource;
+import org.springframework.mock.env.MockEnvironment;
+import java.nio.charset.StandardCharsets;
 
 class UsfSincronizacaoTests {
     private static final String ROTA =
@@ -66,7 +70,8 @@ class UsfSincronizacaoTests {
         when(unidades.findAllByOrderByIdAsc()).thenReturn(List.of(anterior));
         when(portal.buscarUsfsSantoAntonio()).thenReturn(List.of(recebida))
                 .thenThrow(new IllegalStateException("falha sintética"));
-        var sincronizacao = new UsfSyncService(portal, unidades);
+        var base = mock(UsfBaseLocal.class);
+        var sincronizacao = new UsfSyncService(portal, unidades, base);
 
         sincronizacao.sincronizarUsfsDoSus();
         sincronizacao.sincronizarUsfsDoSus();
@@ -75,5 +80,67 @@ class UsfSincronizacaoTests {
                 registros.iterator().next() == anterior && anterior.getId() == 10L));
         assertThat(anterior.getNomeUsf()).isEqualTo("Nome atualizado");
         assertThat(anterior.getBairro()).isEqualTo("Bairro existente");
+        verifyNoInteractions(base);
+    }
+
+    private UsfBaseLocal baseSintetica(String json) {
+        return new UsfBaseLocal(new ByteArrayResource(json.getBytes(StandardCharsets.UTF_8)), new MockEnvironment());
+    }
+
+    @Test
+    void apiIndisponivelComBancoVazioUsaCopiaLocalValidada() {
+        var api = mock(SusApiAdapter.class);
+        var repo = mock(UsfReferenciaRepository.class);
+        when(api.buscarUsfsSantoAntonio()).thenThrow(new org.springframework.web.client.ResourceAccessException("falha sintética"));
+        when(repo.findAllByOrderByIdAsc()).thenReturn(List.of());
+        var base = baseSintetica("""
+                {"ubs":[{"ibge":"292870","cnes":"9000001","nome":"USF sintética A"},
+                        {"ibge":"292870","cnes":"9000002","nome":"USF sintética B"}]}
+                """);
+        new UsfSyncService(api, repo, base).sincronizarUsfsDoSus();
+        verify(repo).saveAll(argThat(it -> {
+            var lista = new java.util.ArrayList<UsfReferencia>();
+            it.forEach(lista::add);
+            return lista.size() == 2 && lista.get(0).getCnes().equals("9000001")
+                    && lista.get(1).getCnes().equals("9000002");
+        }));
+    }
+
+    @Test
+    void respostaVaziaTambemUsaContingenciaSemApagarRegistros() {
+        var api = mock(SusApiAdapter.class);
+        var repo = mock(UsfReferenciaRepository.class);
+        var base = mock(UsfBaseLocal.class);
+        var unidade = new UsfReferencia(null, "9000001", "USF sintética", null, null, null, null);
+        when(api.buscarUsfsSantoAntonio()).thenReturn(List.of());
+        when(repo.findAllByOrderByIdAsc()).thenReturn(List.of()).thenReturn(List.of(unidade));
+        when(base.carregar()).thenReturn(List.of(unidade));
+        var servico = new UsfSyncService(api, repo, base);
+        servico.sincronizarUsfsDoSus();
+        servico.sincronizarUsfsDoSus();
+        verify(base, times(1)).carregar();
+        verify(repo, times(1)).saveAll(List.of(unidade));
+        verify(repo, never()).deleteAll();
+    }
+
+    @Test
+    void baseComMunicipioDiferenteOuCnesDuplicadoNaoPodeSerImportada() {
+        assertThatThrownBy(() -> baseSintetica("""
+                {"ubs":[{"ibge":"123456","cnes":"9000001","nome":"Outro município"}]}
+                """).carregar()).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> baseSintetica("""
+                {"ubs":[{"ibge":"292870","cnes":"9000001","nome":"A"},
+                        {"ibge":"292870","cnes":"9000001","nome":"B"}]}
+                """).carregar()).isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    void baseRealNaoEhCarregadaNosPerfisDeTeste() {
+        var resource = new ByteArrayResource("dados que não devem ser lidos".getBytes(StandardCharsets.UTF_8));
+        for (String perfil : List.of("test", "validacao-manual-ci")) {
+            var ambiente = new MockEnvironment();
+            ambiente.setActiveProfiles(perfil);
+            assertThat(new UsfBaseLocal(resource, ambiente).carregar()).isEmpty();
+        }
     }
 }
