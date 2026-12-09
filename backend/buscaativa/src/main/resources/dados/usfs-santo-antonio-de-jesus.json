@@ -1,0 +1,304 @@
+{
+  "ubs": [
+    {
+      "cnes": "2520117",
+      "uf": "29",
+      "ibge": "292870",
+      "nome": "UBS 1 CENTRO",
+      "logradouro": "RUA MARIA PRETA",
+      "bairro": "MARIA PRETA",
+      "latitude": "",
+      "longitude": ""
+    },
+    {
+      "cnes": "7510462",
+      "uf": "29",
+      "ibge": "292870",
+      "nome": "UBS CASACA DE FERRO",
+      "logradouro": "FAZENDA CASACA DE FERRO",
+      "bairro": "ZONA RURAL",
+      "latitude": "-12.957779",
+      "longitude": "-39,198376"
+    },
+    {
+      "cnes": "3924548",
+      "uf": "29",
+      "ibge": "292870",
+      "nome": "UBS CENTROSAJ I E II",
+      "logradouro": "MISAEL MAIA MATOS",
+      "bairro": "CENTRO",
+      "latitude": "-12.9670276",
+      "longitude": "-39,2689347"
+    },
+    {
+      "cnes": "9645349",
+      "uf": "29",
+      "ibge": "292870",
+      "nome": "UBS CIDADE NOVA II",
+      "logradouro": "RUA C",
+      "bairro": "SANTA TEREZINHA",
+      "latitude": "-12.9689367",
+      "longitude": "-39,2304288"
+    },
+    {
+      "cnes": "7683774",
+      "uf": "29",
+      "ibge": "292870",
+      "nome": "UBS ZILDA ARNS I E II",
+      "logradouro": "CAJUEIRO",
+      "bairro": "CAMPO DO GOVERNO",
+      "latitude": "-12.98368",
+      "longitude": "-39,24227"
+    },
+    {
+      "cnes": "2514699",
+      "uf": "29",
+      "ibge": "292870",
+      "nome": "USF ALTO DO MORRO",
+      "logradouro": "ZONA RURAL ALTO DO MORRO",
+      "bairro": "AREA RURAL DE SANTO",
+      "latitude": "-13.05459",
+      "longitude": "-39,2372"
+    },
+    {
+      "cnes": "2519690",
+      "uf": "29",
+      "ibge": "292870",
+      "nome": "USF ALTO SANTO ANTONIO I E II",
+      "logradouro": "SAO JORGE RENATO MACHADO",
+      "bairro": "RENATO MACHADO",
+      "latitude": "-12.9738",
+      "longitude": "-39,28249"
+    },
+    {
+      "cnes": "3924564",
+      "uf": "29",
+      "ibge": "292870",
+      "nome": "USF ALTO SOBRADINHO I E II",
+      "logradouro": "AV ESPERANCA",
+      "bairro": "SOBRADINHO",
+      "latitude": "-12.975724",
+      "longitude": "-39,267242"
+    },
+    {
+      "cnes": "3727904",
+      "uf": "29",
+      "ibge": "292870",
+      "nome": "USF AURELINO PEREIRA DOS REIS",
+      "logradouro": "MARIETA MARTINS",
+      "bairro": "SAO BENEDITO",
+      "latitude": "-12.95954",
+      "longitude": "-39,25822"
+    },
+    {
+      "cnes": "5388732",
+      "uf": "29",
+      "ibge": "292870",
+      "nome": "USF BELA VISTA",
+      "logradouro": "RUA BELA VISTA",
+      "bairro": "CAJUEIRO",
+      "latitude": "-12.9705439",
+      "longitude": "-39,2581709"
+    },
+    {
+      "cnes": "3553183",
+      "uf": "29",
+      "ibge": "292870",
+      "nome": "USF DO AMPARO",
+      "logradouro": "AVENIDA VEREADOR JOAO SILVA",
+      "bairro": "AMPARO",
+      "latitude": "-12.9737919",
+      "longitude": "-39,2734093"
+    },
+    {
+      "cnes": "2519631",
+      "uf": "29",
+      "ibge": "292870",
+      "nome": "USF DO BAIRRO IRMA DULCE",
+      "logradouro": "RUA AMARAL",
+      "bairro": "IRMA DULCE",
+      "latitude": "-13.3707818",
+      "longitude": "-39,0814954"
+    },
+    {
+      "cnes": "3558282",
+      "uf": "29",
+      "ibge": "292870",
+      "nome": "USF DO CALABAR URBIS I A E B",
+      "logradouro": "RUA DO CALABAR",
+      "bairro": "CALABAR",
+      "latitude": "-13.1772003",
+      "longitude": "-39,4115502"
+    },
+    {
+      "cnes": "2514664",
+      "uf": "29",
+      "ibge": "292870",
+      "nome": "USF DO POVOADO DO COCAO MINAS DO SAPE",
+      "logradouro": "COCAO COCAO",
+      "bairro": "AREA RURAL DE SANTO",
+      "latitude": "-13.01411",
+      "longitude": "-39,14954"
+    },
+    {
+      "cnes": "3654605",
+      "uf": "29",
+      "ibge": "292870",
+      "nome": "USF DR FERNANDO QUEIROZ I E II",
+      "logradouro": "VILA COLETORA A URBIS IV",
+      "bairro": "NOSSA SENHORA DAS GR",
+      "latitude": "-12.97483",
+      "longitude": "-39,24613"
+    },
+    {
+      "cnes": "3654613",
+      "uf": "29",
+      "ibge": "292870",
+      "nome": "USF DR FERNANDO QUEIROZ II",
+      "logradouro": "CONJUNTO HABITACIONAL URBIS IV CAMINHO 03",
+      "bairro": "PROVIDENCIA",
+      "latitude": "-12.969",
+      "longitude": "-39,261"
+    },
+    {
+      "cnes": "2514672",
+      "uf": "29",
+      "ibge": "292870",
+      "nome": "USF ESPERANCA BENFICA",
+      "logradouro": "COMUNIDADE DO ESPINHEIRO",
+      "bairro": "ZONA RURAL ESPINHEIR",
+      "latitude": "-12.99888",
+      "longitude": "-39,20929"
+    },
+    {
+      "cnes": "3521877",
+      "uf": "29",
+      "ibge": "292870",
+      "nome": "USF GERALDO PESSOA SALLES I E II",
+      "logradouro": "LOT SOL NASCENTE",
+      "bairro": "BARRO VERMELHO",
+      "latitude": "-12.98397",
+      "longitude": "-39,29218"
+    },
+    {
+      "cnes": "2519666",
+      "uf": "29",
+      "ibge": "292870",
+      "nome": "USF JOSE MANOEL DOS SANTOS BOA VISTA",
+      "logradouro": "PRINCIPAL BOA VISTA",
+      "bairro": "AREA RURAL DE SANTO",
+      "latitude": "-13.00886",
+      "longitude": "-39,25701"
+    },
+    {
+      "cnes": "3924513",
+      "uf": "29",
+      "ibge": "292870",
+      "nome": "USF MARITA AMANCIO",
+      "logradouro": "RUA MARITA AMANCIO",
+      "bairro": "CAJUEIRO",
+      "latitude": "-12.973317",
+      "longitude": "-39,2567897"
+    },
+    {
+      "cnes": "3043673",
+      "uf": "29",
+      "ibge": "292870",
+      "nome": "USF SANTA MADALENA",
+      "logradouro": "RUA JUSTINIANO ROCHA GALVAO",
+      "bairro": "SANTA MADALENA",
+      "latitude": "-12.9600429",
+      "longitude": "-39,2693848"
+    },
+    {
+      "cnes": "7431988",
+      "uf": "29",
+      "ibge": "292870",
+      "nome": "USF SANTA TERESINHA",
+      "logradouro": "RUA A",
+      "bairro": "SANTA TERESINHA",
+      "latitude": "",
+      "longitude": ""
+    },
+    {
+      "cnes": "2520095",
+      "uf": "29",
+      "ibge": "292870",
+      "nome": "USF SAO FRANCISCO I E II",
+      "logradouro": "RUA WELLINGTON FIGUEIREDO",
+      "bairro": "SAO BENEDITO",
+      "latitude": "-12.95978",
+      "longitude": "-39,25254"
+    },
+    {
+      "cnes": "2520087",
+      "uf": "29",
+      "ibge": "292870",
+      "nome": "USF SAO PAULO I E II",
+      "logradouro": "RUA D ANTIGA LAVANDEIRA",
+      "bairro": "SAO PAULO",
+      "latitude": "-12.96472",
+      "longitude": "-39,2405"
+    },
+    {
+      "cnes": "7432186",
+      "uf": "29",
+      "ibge": "292870",
+      "nome": "USF SAO PAULO II",
+      "logradouro": "RUA D ANTIGA LAVANDEIRA",
+      "bairro": "SAO PAULO",
+      "latitude": "-12.969",
+      "longitude": "-39,261"
+    },
+    {
+      "cnes": "3043916",
+      "uf": "29",
+      "ibge": "292870",
+      "nome": "USF URBIS II A E B",
+      "logradouro": "RUA JOSE MUNIZ",
+      "bairro": "SALGADEIRA",
+      "latitude": "-12.9689918313",
+      "longitude": "-39,2609739304"
+    },
+    {
+      "cnes": "2519682",
+      "uf": "29",
+      "ibge": "292870",
+      "nome": "USF URBIS III A E B",
+      "logradouro": "RUA A",
+      "bairro": "SANTA TEREZINHA",
+      "latitude": "-12.966827",
+      "longitude": "-39,2336388"
+    },
+    {
+      "cnes": "2520109",
+      "uf": "29",
+      "ibge": "292870",
+      "nome": "USF VEREADOR DURVAL SAMUEL DE SOUZA I II E III",
+      "logradouro": "RUA TEODORO DIAS BARRETO",
+      "bairro": "ANDAIA",
+      "latitude": "-12.9757139",
+      "longitude": "-39,2735582"
+    },
+    {
+      "cnes": "3750663",
+      "uf": "29",
+      "ibge": "292870",
+      "nome": "USF VIRIATO LOBO I E II",
+      "logradouro": "CELESTINO PIMENTA",
+      "bairro": "CAJUEIRO",
+      "latitude": "-12.9693578",
+      "longitude": "-39,2611389"
+    },
+    {
+      "cnes": "8032106",
+      "uf": "29",
+      "ibge": "292870",
+      "nome": "VIVER CLINICA MEDICA DA FAMILIA",
+      "logradouro": "WALDEMAR PINTO DE QUEIROZ",
+      "bairro": "SAO CRISTOVAO",
+      "latitude": "-12.9677790296",
+      "longitude": "-39,2582702637"
+    }
+  ]
+}

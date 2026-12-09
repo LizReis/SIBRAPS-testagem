@@ -143,4 +143,17 @@ class UsfSincronizacaoTests {
             assertThat(new UsfBaseLocal(resource, ambiente).carregar()).isEmpty();
         }
     }
+    @Test
+    void copiaOficialDistribuidaPossuiTrintaCnesDistintosDoMunicipio() {
+        var arquivo = new org.springframework.core.io.ClassPathResource("dados/usfs-santo-antonio-de-jesus.json");
+        var base = new UsfBaseLocal(arquivo, new MockEnvironment());
+        var unidades = base.carregar();
+        assertThat(unidades).hasSize(30);
+        assertThat(unidades).extracting(UsfReferencia::getCnes).doesNotHaveDuplicates()
+                .contains("2520117", "2514699", "8032106");
+        assertThat(unidades).allSatisfy(u -> {
+            assertThat(u.getCnes()).matches("[0-9]{7}");
+            assertThat(u.getNomeUsf()).isNotBlank();
+        });
+    }
 }
