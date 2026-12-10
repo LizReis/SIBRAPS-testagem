@@ -4,7 +4,7 @@
 
 - Base inicial da `main` · `b302bc76f2294b7f412462415fbc0de860196101`.
 - Restauração · `backup-main-antes-migracao-supabase`, publicada antes das alterações e apontando para a base inicial.
-- Implementação · `migracao-postgresql-supabase`. O SHA deste pacote é obtido com `git log --format=%H --diff-filter=A -1 -- docs/migracao-postgresql-supabase.md`.
+- Implementação · `migracao-postgresql-supabase`. O SHA deste pacote é obtido com `git log --format=%H -1 -- docs/migracao-postgresql-supabase.md`.
 
 O Angular continua consumindo a API Spring Boot. A API usa JPA, Hibernate Envers e PgJDBC 42.7.13. A autenticação continua a cargo de Spring Security e do JWT do SIBRAPS. A cadeia H2 V1–V33 pressupõe uma estrutura V0 e continua disponível para regressão. A variante PostgreSQL tem histórico Flyway 11.14.1 próprio no schema `sibraps`.
 
@@ -64,6 +64,6 @@ Alterações por área: `pom.xml` adiciona o driver e o módulo PostgreSQL do Fl
 Para consultar a conclusão da CI do pacote:
 
 ```bash
-sha=$(git log --format=%H --diff-filter=A -1 -- docs/migracao-postgresql-supabase.md)
+sha=$(git log --format=%H -1 -- docs/migracao-postgresql-supabase.md)
 gh run list --workflow ci.yml --commit "$sha" --json databaseId,url,status,conclusion
 ```

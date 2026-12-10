@@ -48,7 +48,7 @@ public final class BancoSupabase {
                     .defaultSchema(SCHEMA).schemas(SCHEMA).createSchemas(migrar)
                     .locations("classpath:agenda-migration/postgresql")
                     .baselineOnMigrate(false).cleanDisabled(true)
-                    .ignoreMigrationPatterns().load();
+                    .ignoreMigrationPatterns(new String[0]).load();
             if (migrar) flyway.migrate();
             flyway.validate();
             if (flyway.info().current() == null || flyway.info().pending().length != 0)
