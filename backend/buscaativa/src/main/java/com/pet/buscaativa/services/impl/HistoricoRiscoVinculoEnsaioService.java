@@ -229,7 +229,7 @@ class HistoricoRiscoVinculoEnsaioService {
     private List<ProjecaoResolucaoFrequencia.Resolucao> resolucoesAte(VinculoAssistencial v,Instant corte) {
         boolean instalada=((Number)em.createNativeQuery("""
                 select count(*) from information_schema.tables
-                where table_schema=current_schema() and table_name='VW_RESOLUCAO_FREQUENCIA_ATIVA'
+                where table_schema=current_schema() and upper(table_name)='VW_RESOLUCAO_FREQUENCIA_ATIVA'
                 """).getSingleResult()).longValue()==1;
         if(!instalada) return List.of();
         // Não usar a visão ativa ATUAL: reversões posteriores ao corte

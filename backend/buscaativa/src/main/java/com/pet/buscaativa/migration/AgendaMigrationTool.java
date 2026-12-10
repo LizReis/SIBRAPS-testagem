@@ -319,6 +319,14 @@ public final class AgendaMigrationTool {
 
     public static void main(String[] args) throws Exception {
         var source = new DriverManagerDataSource(required("DB_URL"), required("DB_USERNAME"), required("DB_PASSWORD"));
+        boolean postgres = source.getUrl().startsWith("jdbc:postgresql:");
+        if (postgres) {
+            com.pet.buscaativa.config.BancoSupabase.validarUrl(source.getUrl());
+            source.setSchema("sibraps");
+            if (args.length != 1 || !java.util.Set.of("--registrar-marco-historico",
+                    "--diagnostico-cobertura-historica").contains(args[0]))
+                throw new IllegalArgumentException("No PostgreSQL, inicialize com o perfil supabase e Flyway.");
+        }
         if (args.length == 1 && "--diagnostico-identidade".equals(args[0])) {
             System.out.println(IdentidadeDocumentalPreflight.analisar(source));
             return;
@@ -331,7 +339,8 @@ public final class AgendaMigrationTool {
             return;
         }
         if (args.length == 1 && "--diagnostico-cobertura-historica".equals(args[0])) {
-            EvidenciaClinicaSchemaGuard.verificar(source);
+            if (postgres) PostgresqlSchemaGuard.verificar(source);
+            else EvidenciaClinicaSchemaGuard.verificar(source);
             System.out.println(ReconciliacaoEvidenciaClinica.diagnosticar(source));
             return;
         }

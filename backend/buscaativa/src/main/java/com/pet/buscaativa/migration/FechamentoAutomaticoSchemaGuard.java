@@ -11,7 +11,7 @@ public final class FechamentoAutomaticoSchemaGuard {
         // Bancos em memória de testes legados não têm o histórico Flyway.
         return Boolean.TRUE.equals(jdbc.queryForObject("""
                 select exists(select 1 from information_schema.tables where table_schema=current_schema()
-                and table_name='TB_OBSERVACAO_HISTORICO_MENSAL')
+                and upper(table_name)='TB_OBSERVACAO_HISTORICO_MENSAL')
                 """,Boolean.class));
     }
 

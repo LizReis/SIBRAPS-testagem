@@ -8,7 +8,7 @@ public final class AplicacaoPendenciaSchemaGuard {
     private AplicacaoPendenciaSchemaGuard() {}
     private static boolean objeto(JdbcTemplate jdbc,String nome) {
         return Boolean.TRUE.equals(jdbc.queryForObject("""
-                select exists(select 1 from information_schema.tables where table_schema=current_schema() and table_name=?)
+                select exists(select 1 from information_schema.tables where table_schema=current_schema() and upper(table_name)=?)
                 """,Boolean.class,nome));
     }
     public static boolean instalada(JdbcTemplate jdbc) {

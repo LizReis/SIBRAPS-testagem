@@ -9,7 +9,7 @@ public final class EvidenciaResolucaoSchemaGuard {
     public static boolean instalada(JdbcTemplate jdbc) {
         return Boolean.TRUE.equals(jdbc.queryForObject("""
                 select exists(select 1 from information_schema.tables where table_schema=current_schema()
-                and table_name='TB_EVIDENCIA_RESOLUCAO_HISTORICA')
+                and upper(table_name)='TB_EVIDENCIA_RESOLUCAO_HISTORICA')
                 """,Boolean.class));
     }
     public static void verificar(DataSource fonte) {

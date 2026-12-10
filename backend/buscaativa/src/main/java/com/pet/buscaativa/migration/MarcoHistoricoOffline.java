@@ -15,7 +15,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 import tools.jackson.databind.ObjectMapper;
 
-/** Marco técnico explícito. Apenas banco H2 em arquivo, offline, sem sessões concorrentes. */
+/** Marco técnico explícito. Usar offline, com exclusão de escritores concorrentes. */
 public final class MarcoHistoricoOffline {
     private MarcoHistoricoOffline() {}
 
@@ -26,6 +26,8 @@ public final class MarcoHistoricoOffline {
         Objects.requireNonNull(zona, "Zona institucional obrigatória.");
         if (zona.getId().length() > 80) throw new IllegalArgumentException("Zona institucional inválida.");
         try (var c = fonte.getConnection()) {
+            if ("PostgreSQL".equals(c.getMetaData().getDatabaseProductName()))
+                return registrarPostgresql(c, zona);
             if (!"H2".equals(c.getMetaData().getDatabaseProductName())
                     || !c.getMetaData().getURL().startsWith("jdbc:h2:file:")
                     || !c.getAutoCommit())
@@ -40,7 +42,7 @@ public final class MarcoHistoricoOffline {
                     c.setTransactionIsolation(Connection.TRANSACTION_SERIALIZABLE);
                     c.setAutoCommit(false);
                     try {
-                        var marco = registrarInterno(jdbc, zona);
+                        var marco = registrarInterno(jdbc, zona, false);
                         c.commit();
                         return marco;
                     } catch (RuntimeException | SQLException falha) {
@@ -56,20 +58,48 @@ public final class MarcoHistoricoOffline {
         }
     }
 
-    private static Marco registrarInterno(JdbcTemplate jdbc, ZoneId zona) throws SQLException {
+    private static Marco registrarPostgresql(Connection c, ZoneId zona) throws SQLException {
+        if (!c.getAutoCommit()) throw new IllegalArgumentException("Use uma conexão PostgreSQL independente.");
+        c.setSchema("sibraps");
+        var fonte = new SingleConnectionDataSource(c, true);
+        var jdbc = new JdbcTemplate(fonte);
+        PostgresqlSchemaGuard.verificar(fonte);
+        c.setTransactionIsolation(Connection.TRANSACTION_READ_COMMITTED);
+        c.setAutoCommit(false);
+        try {
+            var tabelas = jdbc.queryForList("""
+                    select format('sibraps.%I', tablename) from pg_catalog.pg_tables
+                    where schemaname = 'sibraps' order by tablename
+                    """, String.class);
+            // A partir daqui, todos os escritores ficam excluídos até o commit.
+            jdbc.execute("LOCK TABLE " + String.join(",", tabelas) + " IN ACCESS EXCLUSIVE MODE NOWAIT");
+            var marco = registrarInterno(jdbc, zona, true);
+            c.commit();
+            return marco;
+        } catch (RuntimeException | SQLException falha) {
+            c.rollback();
+            throw falha;
+        } finally {
+            c.setAutoCommit(true);
+        }
+    }
+
+    private static Marco registrarInterno(JdbcTemplate jdbc, ZoneId zona, boolean postgres) throws SQLException {
         var fonte = Objects.requireNonNull(jdbc.getDataSource());
-        TransicaoLocalSchemaGuard.verificar(fonte);
-        InventarioHistoricoSchemaGuard.verificar(fonte);
-        MarcoHistoricoSchemaGuard.verificar(fonte);
-        EvidenciaClinicaSchemaGuard.verificar(fonte);
-        boolean evidenciaClinica = EvidenciaClinicaSchemaGuard.instalada(jdbc);
-        var versoes = jdbc.queryForList("""
-                select "version" from "sibraps_agenda_schema_history"
-                where "version" in ('18','19','20') and "success"=true order by "version"
-                """, String.class);
-        if (!versoes.equals(List.of("18", "19", "20")))
-            throw new IllegalStateException("O marco requer V18, V19 e V20 concluídas.");
-        IdentidadeDocumentalPreflight.verificarOperacional(fonte);
+        if (!postgres) {
+            TransicaoLocalSchemaGuard.verificar(fonte);
+            InventarioHistoricoSchemaGuard.verificar(fonte);
+            MarcoHistoricoSchemaGuard.verificar(fonte);
+            EvidenciaClinicaSchemaGuard.verificar(fonte);
+            var versoes = jdbc.queryForList("""
+                    select "version" from "sibraps_agenda_schema_history"
+                    where "version" in ('18','19','20') and "success"=true order by "version"
+                    """, String.class);
+            if (!versoes.equals(List.of("18", "19", "20")))
+                throw new IllegalStateException("O marco requer V18, V19 e V20 concluídas.");
+            IdentidadeDocumentalPreflight.verificarOperacional(fonte);
+        }
+        boolean evidenciaClinica = postgres || EvidenciaClinicaSchemaGuard.instalada(jdbc);
         var anteriores = jdbc.query("""
                 select iniciado_em,zona,ultimo_movimento,total_unidades,total_vinculos
                 from tb_marco_tecnico_historico where id=1
@@ -83,7 +113,8 @@ public final class MarcoHistoricoOffline {
                 throw new IllegalStateException("Marco anterior sem base clínica contemporânea; cobertura retroativa recusada.");
             return anterior;
         }
-        var instante = Objects.requireNonNull(jdbc.queryForObject("select current_timestamp", OffsetDateTime.class))
+        var instante = Objects.requireNonNull(jdbc.queryForObject(
+                postgres ? "select clock_timestamp()" : "select current_timestamp", OffsetDateTime.class))
                 .truncatedTo(ChronoUnit.MICROS);
         long movimento = jdbc.queryForObject("select coalesce(max(id),0) from tb_movimento_inventario_historico", Long.class);
         Map<String, List<Vinculo>> inventario = new TreeMap<>();

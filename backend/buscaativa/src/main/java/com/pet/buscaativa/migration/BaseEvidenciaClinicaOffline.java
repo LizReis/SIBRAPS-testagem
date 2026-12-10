@@ -22,7 +22,7 @@ final class BaseEvidenciaClinicaOffline {
             var linhas = new ArrayList<Object[]>();
             jdbc.query("select "+String.join(",",fonte.getValue())+" from "+fonte.getKey()+" order by id", rs -> {
                 var valores = new Object[fonte.getValue().size()];
-                for (int i=0; i<valores.length; i++) valores[i]=rs.getObject(i+1);
+                for (int i=0; i<valores.length; i++) valores[i]=AssinaturaEvidenciaClinica.ler(rs,i+1);
                 linhas.add(new Object[]{fonte.getKey(),rs.getLong(1),AssinaturaEvidenciaClinica.calcular(fonte.getKey(),valores)});
             });
             jdbc.batchUpdate("""

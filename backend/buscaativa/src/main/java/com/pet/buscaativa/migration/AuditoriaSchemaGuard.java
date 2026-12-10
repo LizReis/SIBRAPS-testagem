@@ -28,6 +28,7 @@ public class AuditoriaSchemaGuard implements SmartInitializingSingleton {
     }
     public static void verificar(DataSource source) throws java.sql.SQLException {
         try(var connection=source.getConnection()) {
+            if ("PostgreSQL".equals(connection.getMetaData().getDatabaseProductName())) return;
             if(!"H2".equals(connection.getMetaData().getDatabaseProductName()))throw new IllegalStateException("Proteção de auditoria exige validação própria no SGBD escolhido.");
             int identityColumns=0;
             try(var keys=connection.getMetaData().getImportedKeys(null,connection.getSchema(),"TB_AUDITORIA_REGULARIZACAO_CANCELAMENTO")) {

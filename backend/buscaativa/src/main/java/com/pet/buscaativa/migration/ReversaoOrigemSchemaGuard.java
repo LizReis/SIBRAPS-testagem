@@ -9,7 +9,7 @@ public final class ReversaoOrigemSchemaGuard {
     public static boolean instalada(JdbcTemplate jdbc) {
         return Boolean.TRUE.equals(jdbc.queryForObject("""
                 select exists(select 1 from information_schema.tables where table_schema=current_schema()
-                and table_name='TB_REVERSAO_ORIGEM_HISTORICA')
+                and upper(table_name)='TB_REVERSAO_ORIGEM_HISTORICA')
                 """,Boolean.class));
     }
     public static void verificar(DataSource fonte) {

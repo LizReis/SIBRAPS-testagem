@@ -24,6 +24,10 @@ public final class JwtKeyPolicy {
 
     public boolean revokes(String fingerprint) { return revoked.contains(fingerprint); }
 
+    public void validarConfiguracao(String encoded) {
+        Arrays.fill(decodeKey(encoded), (byte) 0);
+    }
+
     byte[] decodeKey(String encoded) {
         if (encoded == null || encoded.isBlank()) {
             throw invalidKey("ausente ou vazia");

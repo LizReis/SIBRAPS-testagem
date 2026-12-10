@@ -150,7 +150,7 @@ public final class ReconciliacaoEvidenciaClinica {
         var revisoes = jdbc.query("select "+projeção+",a.revtype,r.revtstmp,a.rev from "+fonte+"_AUD a"
                 +" left join revinfo r on a.rev=r.rev order by a.rev,a.id", (rs,n) -> {
             var valores = new Object[colunas.size()];
-            for (int i=0;i<valores.length;i++) valores[i]=rs.getObject(i+1);
+            for (int i=0;i<valores.length;i++) valores[i]=AssinaturaEvidenciaClinica.ler(rs,i+1);
             Integer tipo = rs.getObject(colunas.size()+1,Integer.class);
             return new Revisao(rs.getLong(1),rs.getLong(colunas.size()+3), tipo==null?-1:tipo,rs.getObject(colunas.size()+2,Long.class),
                     tipo!=null && tipo!=2 ? AssinaturaEvidenciaClinica.calcular(fonte,valores) : null);
@@ -179,7 +179,7 @@ public final class ReconciliacaoEvidenciaClinica {
         var atual = new HashMap<Long,String>();
         jdbc.query("select "+String.join(",",colunas)+" from "+fonte,rs -> {
             var valores = new Object[colunas.size()];
-            for (int i=0;i<valores.length;i++) valores[i]=rs.getObject(i+1);
+            for (int i=0;i<valores.length;i++) valores[i]=AssinaturaEvidenciaClinica.ler(rs,i+1);
             atual.put(rs.getLong(1),AssinaturaEvidenciaClinica.calcular(fonte,valores));
         });
         atual.forEach((id,assinatura)->marcar(marcas,id,"A:"+assinatura));

@@ -51,6 +51,56 @@ jobs:
           retention-days: 7
           if-no-files-found: warn
 
+  postgresql:
+    name: PostgreSQL 17 - integridade operacional
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: backend/buscaativa
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          # Serviço descartável do runner. O teste só acessa loopback.
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 127.0.0.1:55432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 3s
+          --health-timeout 3s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+          cache-dependency-path: backend/buscaativa/pom.xml
+      - name: PostgreSQL descartável com TLS
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          set -euo pipefail
+          docker exec -u postgres "$PG_CONTAINER" sh -c 'umask 077; openssl req -x509 -nodes -newkey rsa:2048 -days 1 -subj "/CN=localhost" -keyout "$PGDATA/server.key" -out "$PGDATA/server.crt" 2>/dev/null'
+          docker exec "$PG_CONTAINER" psql -U postgres -v ON_ERROR_STOP=1 -c 'ALTER SYSTEM SET ssl = on'
+          docker exec "$PG_CONTAINER" psql -U postgres -v ON_ERROR_STOP=1 -c 'SELECT pg_reload_conf()'
+          for tentativa in {1..10}; do
+            if docker exec "$PG_CONTAINER" psql 'host=127.0.0.1 user=postgres sslmode=require' -v ON_ERROR_STOP=1 -c 'SELECT 1'; then
+              exit 0
+            fi
+            sleep 1
+          done
+          exit 1
+      - name: Migrações, concorrência e persistência
+        env:
+          SIBRAPS_PG_TEST: 'true'
+        run: bash ./mvnw -B -ntp -Dtest=PostgresqlOperacionalTests test
+
   frontend-build:
     name: Cadastro unico - Build Angular
     # Playwright 1.56.1 supports Ubuntu 24.04, not the 26.04 latest runner.

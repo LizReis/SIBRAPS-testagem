@@ -47,6 +47,14 @@ public final class AssinaturaEvidenciaClinica {
         }
     }
 
+    static Object ler(java.sql.ResultSet linha, int coluna) throws SQLException {
+        if ("timestamptz".equals(linha.getMetaData().getColumnTypeName(coluna))) {
+            var instante = linha.getObject(coluna, java.time.OffsetDateTime.class);
+            return instante == null ? null : instante.withOffsetSameInstant(java.time.ZoneOffset.UTC);
+        }
+        return linha.getObject(coluna);
+    }
+
     private static String canonico(Object valor) {
         if (valor == null) return null;
         if (valor instanceof java.sql.Date d) return d.toLocalDate().toString();
