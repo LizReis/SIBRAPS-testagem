@@ -24,11 +24,13 @@ import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.boot.builder.SpringApplicationBuilder;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.web.server.context.WebServerApplicationContext;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
+import org.springframework.context.annotation.Profile;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -60,6 +62,8 @@ class PostgresqlOperacionalTests {
     private final HttpClient cliente = HttpClient.newHttpClient();
 
     @TestConfiguration(proxyBeanMethods = false)
+    @Profile("supabase")
+    @ConditionalOnProperty(name = "sibraps.testes.postgresql", havingValue = "true")
     static class InfraestruturaSintetica {
         @Bean @Primary SusApiAdapter susIndisponivel() {
             return new SusApiAdapter(null) {
@@ -253,6 +257,7 @@ class PostgresqlOperacionalTests {
                 "--logging.level.root=WARN", "--spring.datasource.url=" + url(banco),
                 "--spring.datasource.username=postgres", "--spring.datasource.password=" + senha,
                 "--JWT_SECRET_BASE64=" + jwt, "--sibraps.historico.automatico.habilitado=false",
+                "--sibraps.testes.postgresql=true",
                 "--SIBRAPS_PROVISIONAR_ADMIN=" + provisionar, "--SIBRAPS_ADMIN_EMAIL=" + ADMIN,
                 "--SIBRAPS_ADMIN_SENHA=" + senha, "--SIBRAPS_ADMIN_CNES=2520117"));
         args.addAll(List.of(extras));
