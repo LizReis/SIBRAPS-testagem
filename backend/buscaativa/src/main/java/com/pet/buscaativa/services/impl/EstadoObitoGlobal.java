@@ -27,7 +27,7 @@ public class EstadoObitoGlobal {
         // operacional exige V33 na inicialização, antes de publicar as rotas.
         if (!estruturaVerificada) estruturaVerificada = Boolean.TRUE.equals(jdbc.queryForObject("""
                 select exists(select 1 from information_schema.tables
-                    where table_schema=current_schema() and table_name='TB_OBITO_ATIVO')
+                    where table_schema=current_schema() and upper(table_name)='TB_OBITO_ATIVO')
                 """, Boolean.class));
         return estruturaVerificada;
     }

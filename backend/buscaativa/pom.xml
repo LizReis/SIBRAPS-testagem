@@ -143,10 +143,19 @@
         </dependencies>
     </dependencyManagement>
     <dependencies>
-        <!-- Explicit offline agenda migrations; no auto-configuration/starter or production default. -->
+        <!-- Explicit migration programs for H2 and PostgreSQL. -->
         <dependency>
             <groupId>org.flywaydb</groupId>
             <artifactId>flyway-core</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.flywaydb</groupId>
+            <artifactId>flyway-database-postgresql</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.postgresql</groupId>
+            <artifactId>postgresql</artifactId>
+            <scope>runtime</scope>
         </dependency>
         <dependency>
             <groupId>org.springdoc</groupId>

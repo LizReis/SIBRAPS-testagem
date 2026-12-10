@@ -13,13 +13,14 @@ import lombok.RequiredArgsConstructor;
 class EstruturaTransicaoLocal {
     private final JdbcTemplate jdbc;
     private final ModeloClinico modelo;
+    private final org.springframework.core.env.Environment ambiente;
 
     boolean disponivel() {
         boolean tabelas = Boolean.TRUE.equals(jdbc.queryForObject("""
                 select count(*)=3 from information_schema.tables where table_schema=current_schema()
-                and table_name in ('TB_MARCO_HISTORICO_VINCULO','TB_FECHAMENTO_HISTORICO_VINCULO','TB_REVISAO_ENTREGA_RF26')
+                and upper(table_name) in ('TB_MARCO_HISTORICO_VINCULO','TB_FECHAMENTO_HISTORICO_VINCULO','TB_REVISAO_ENTREGA_RF26')
                 """, Boolean.class));
-        if (!tabelas || !modelo.operacional()) return tabelas;
+        if (!tabelas || !modelo.operacional() || ambiente.matchesProfiles("supabase")) return tabelas;
         return Boolean.TRUE.equals(jdbc.queryForObject("""
                 select exists(select 1 from "sibraps_agenda_schema_history" where "version"='18' and "success"=true)
                 """, Boolean.class));

@@ -122,7 +122,7 @@ public class LinhaDoTempoFrequenciasVinculoService {
         // apenas a sequência. Sem V24 o comportamento anterior é preservado.
         boolean instalada=((Number)em.createNativeQuery("""
                 select count(*) from information_schema.tables
-                where table_schema=current_schema() and table_name='VW_RESOLUCAO_FREQUENCIA_ATIVA'
+                where table_schema=current_schema() and upper(table_name)='VW_RESOLUCAO_FREQUENCIA_ATIVA'
                 """).getSingleResult()).longValue()==1;
         if(!instalada) return examinar(vinculo,incluirReservas);
         var bruto=examinar(vinculo,true);
@@ -189,7 +189,7 @@ public class LinhaDoTempoFrequenciasVinculoService {
     void exigirSemResolucaoAtiva(VinculoAssistencial local,Fonte fonte,Long id) {
         boolean instalada=((Number)em.createNativeQuery("""
                 select count(*) from information_schema.tables
-                where table_schema=current_schema() and table_name='VW_RESOLUCAO_FREQUENCIA_ATIVA'
+                where table_schema=current_schema() and upper(table_name)='VW_RESOLUCAO_FREQUENCIA_ATIVA'
                 """).getSingleResult()).longValue()==1;
         if(!instalada) return;
         var total=((Number)em.createNativeQuery("""

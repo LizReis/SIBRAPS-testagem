@@ -9,7 +9,9 @@ O SIBRAPS apoia o acompanhamento de usuários da Rede de Atenção Psicossocial,
 | `docs` | Relatórios técnicos, validações e registro de decisões |
 | `.github/workflows` | Builds e regressão automatizada |
 
-O **ambiente de demonstração** usa os controladores operacionais com um banco H2 temporário, migrations Flyway e contas sintéticas. Cada início cria um banco novo. Dados inseridos na sessão anterior ficam fora do novo ambiente. Use somente dados sintéticos. O **ambiente operacional** requer banco, credenciais, chave JWT e configuração próprios, conforme a [documentação de segurança](docs/seguranca-p01-p02.md).
+O ambiente compartilhado usa **PostgreSQL persistente**, hospedado no Supabase, pelo perfil `supabase`. O Angular fala com a API do SIBRAPS. Prepare a conexão, os segredos e a primeira conta pelo [guia de migração e execução](docs/migracao-postgresql-supabase.md).
+
+O H2 continua disponível para regressão e demonstração isolada. Nesse modo, cada reinício cria um banco temporário com contas sintéticas.
 
 ## Pré-requisitos
 
@@ -22,24 +24,24 @@ Confira com `git --version`, `bash --version`, `openssl version`, `java -version
 
 ## GitHub Codespaces
 
-1. No GitHub, selecione a branch desejada e abra ou crie um Codespace. Para esta entrega use `refino-ui-validacao-manual-2`. Em um Codespace existente, confirme a branch com `git branch --show-current`, selecione-a e atualize com `git pull --ff-only`.
+1. No GitHub, selecione a branch desejada e abra ou crie um Codespace. Em um Codespace existente, confirme a branch com `git branch --show-current`, selecione-a e atualize com `git pull --ff-only`.
 
    O arquivo `.devcontainer/devcontainer.json` prepara JDK 21, Node.js 22 e npm 11.6.2. Em um Codespace já existente, após atualizar o Git e preservar o trabalho local, abra a paleta de comandos (`Ctrl+Shift+P` ou `F1`) e execute **Codespaces: Rebuild Container**. Isso aplica a nova configuração; apenas reiniciar o terminal não altera a imagem. A reconstrução encerra os serviços e pode descartar dados fora de `/workspaces`, incluindo o banco sintético temporário. Abra terminais novos e confira `java -version`, `javac -version`, `node -v` e `npm -v`.
 2. Confirme os pré-requisitos. Na raiz, instale as dependências Angular com `(cd frontend/sentinela-pet && npm ci --strict-peer-deps)`. Repita após mudanças no lockfile.
-3. No primeiro terminal, a partir da raiz, rode:
+3. Configure os segredos do PostgreSQL conforme o guia. No primeiro terminal, a partir da raiz, rode:
 
    ```bash
-   bash backend/buscaativa/scripts/validacao-manual.sh
+   bash backend/buscaativa/scripts/iniciar-supabase.sh
    ```
 
-   Digite a senha das contas sintéticas quando solicitado. A digitação fica oculta. Use de 16 a 72 caracteres ASCII imprimíveis, com pelo menos um caractere além de espaços. Aguarde a migração e a inicialização.
+   Aguarde a conclusão das migrações Flyway e da validação Hibernate.
 4. Em outro terminal, na raiz, rode:
 
    ```bash
    bash frontend/sentinela-pet/scripts/iniciar-dev.sh
    ```
 
-5. Na aba **Ports**, encaminhe somente a porta **4200**, mantenha a visibilidade **Private** e abra o endereço HTTPS encaminhado. A porta **8080** fica em loopback e deve ficar sem encaminhamento. Entre com uma das contas abaixo.
+5. Na aba **Ports**, encaminhe somente a porta **4200**, mantenha a visibilidade **Private** e abra o endereço HTTPS encaminhado. A porta **8080** fica em loopback e deve ficar sem encaminhamento. Entre com a conta provisionada no banco persistente.
 6. Encerre o frontend e o backend com `Ctrl+C` nos respectivos terminais. Se alterou apenas o Angular, mantenha o backend rodando para conservar os dados da sessão.
 
 ## Execução local
@@ -48,9 +50,11 @@ Em Linux ou Bash compatível, instale as dependências e rode os mesmos comandos
 
 O Angular usa caminhos relativos `/api`, com proxy para `http://127.0.0.1:8080` que preserva o cabeçalho `Host`. No Codespaces, os lançadores derivam o host permitido e a origem HTTPS de `CODESPACE_NAME` e `GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN`. Localmente, o frontend abre em loopback. A aplicação mantém autenticação, permissões e isolamento por unidade.
 
-Em terminal não interativo, forneça `SIBRAPS_DEV_FIXTURE_PASSWORD` como variável de ambiente. O lançador gera uma chave JWT efêmera com OpenSSL se `JWT_SECRET_BASE64` estiver ausente. Uma chave externa válida é mantida. Também é possível definir explicitamente `SIBRAPS_CORS_ALLOWED_ORIGINS` como lista de origens exatas separadas por vírgulas. Nesse caso, inclua a origem encaminhada, se utilizada. O modo `--ci` do lançador usa relógio e respostas SUS sintéticos para regressão. Para acessar a integração pública, use o comando normal.
+O backend persistente exige uma chave JWT explícita e usa conexão PostgreSQL TLS. Configure `SIBRAPS_CORS_ALLOWED_ORIGINS` somente se precisar especificar origens exatas adicionais.
 
-## Contas de demonstração
+## Demonstração isolada em H2
+
+A partir da raiz, use `bash backend/buscaativa/scripts/validacao-manual.sh` para este modo específico e execute o frontend em outro terminal.
 
 | Perfil | Unidade A | Unidade B |
 | --- | --- | --- |
@@ -59,6 +63,8 @@ Em terminal não interativo, forneça `SIBRAPS_DEV_FIXTURE_PASSWORD` como variá
 | Recepção | `recepcao.a@test.local` | `recepcao.b@test.local` |
 
 Todas usam a senha informada na inicialização. As contas A e B usam as duas primeiras USFs disponíveis em ordem de nome. Quando falta a primeira, A usa CAPS AD. Quando falta a segunda, B usa CAPS II. O modo normal consulta as USFs públicas conforme o filtro territorial e o CNES já definidos pela aplicação.
+
+Em terminal não interativo, forneça `SIBRAPS_DEV_FIXTURE_PASSWORD` como variável de ambiente. O lançador gera uma chave JWT efêmera com OpenSSL se `JWT_SECRET_BASE64` estiver ausente. Uma chave externa válida é mantida. Também é possível definir explicitamente `SIBRAPS_CORS_ALLOWED_ORIGINS` como lista de origens exatas separadas por vírgulas. Nesse caso, inclua a origem encaminhada, se utilizada. O modo `--ci` do lançador usa relógio e respostas SUS sintéticos para regressão. Para acessar a integração pública, use o comando normal.
 
 ## Solução de problemas
 
@@ -74,6 +80,6 @@ Todas usam a senha informada na inicialização. As contas A e B usam as duas pr
 | Falha do proxy ou HTTP 5xx | Confirme que o backend concluiu a inicialização na porta 8080 e que o navegador acessa a porta 4200. Confira os logs nos dois terminais. |
 | USFs não carregam | Confira o log de sincronização do SUS. Falha externa e consulta válida sem resultados aparecem separadamente. Ao retomar a validação com acesso à API pública, confira a lista antes de iniciar o cadastro. |
 | Host bloqueado no Codespaces | Abra o endereço privado da aba **Ports**, confirme os valores de ambiente e reinicie o Angular pelo lançador. Um valor manual de `__VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS` deve corresponder ao host encaminhado. |
-| Dados sintéticos sumiram | Um novo backend inicia um banco temporário novo. Reiniciar apenas o frontend mantém a sessão do backend. |
+| Dados sintéticos sumiram | Confira o perfil e o banco de destino. O PostgreSQL preserva dados entre reinícios. O modo isolado H2 cria outro banco temporário. |
 
 [Consolidação P03–P05](docs/consolidacao-final-p03-p04-p05.md) · [Integridade da agenda](docs/correcao-agendamentos-p03-p04-p05.md) · [Segurança JWT](docs/seguranca-p01-p02.md)

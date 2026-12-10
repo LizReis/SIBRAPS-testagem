@@ -38,6 +38,7 @@ public class ModeloVinculoConfig {
     @Bean
     static BeanFactoryPostProcessor impedirModoDeTesteNoArtefato(ConfigurableEnvironment ambiente) {
         return factory -> {
+            if (ambiente.matchesProfiles("supabase")) BancoSupabase.validarConfiguracao(ambiente);
             if (ambiente.matchesProfiles("test") && !ClassUtils.isPresent(
                     "br.sibraps.ensaiohttp.EscritoresHttpIsolados", ModeloVinculoConfig.class.getClassLoader()))
                 throw new IllegalStateException("O perfil test exige o classpath de testes do SIBRAPS.");
@@ -76,11 +77,15 @@ public class ModeloVinculoConfig {
         }
 
         @Bean
-        static BeanPostProcessor verificarBancoAntesDoUso() {
+        static BeanPostProcessor verificarBancoAntesDoUso(ConfigurableEnvironment ambiente) {
             return new BeanPostProcessor() {
                 @Override
                 public Object postProcessAfterInitialization(Object bean, String nome) {
                     if (bean instanceof DataSource fonte) {
+                        if (ambiente.matchesProfiles("supabase")) {
+                            BancoSupabase.preparar(fonte, ambiente.getProperty("sibraps.postgresql.migrar", Boolean.class, true));
+                            return bean;
+                        }
                         IdentidadeDocumentalPreflight.verificarOperacional(fonte);
                         TransicaoLocalSchemaGuard.verificar(fonte);
                         InventarioHistoricoSchemaGuard.verificar(fonte);

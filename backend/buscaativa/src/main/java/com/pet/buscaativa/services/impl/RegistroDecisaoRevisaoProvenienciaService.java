@@ -112,7 +112,7 @@ public class RegistroDecisaoRevisaoProvenienciaService {
             var prova=fato.provaOrigem();
             boolean instalada=((Number)em.createNativeQuery("""
                     select count(*) from information_schema.tables where table_schema=current_schema()
-                    and table_name='TB_PROVA_APROVACAO_ORIGEM'
+                    and upper(table_name)='TB_PROVA_APROVACAO_ORIGEM'
                     """).getSingleResult()).longValue()==1;
             if(!instalada || prova==null)
                 throw new com.pet.buscaativa.services.exceptions.ConflictException("Estrutura de prova de origem não instalada ou evidência ausente.");
